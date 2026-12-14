@@ -132,7 +132,7 @@ export function TryOnDialog({ top, onClose }: Props) {
             </div>
             <div className="tryon-col result-col">
               <h3>Result</h3>
-              <div className="thumb result-thumb">
+              <div className={`thumb result-thumb ${status.kind === "done" ? "has-result" : "is-empty"}`}>
                 {status.kind === "done" ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={status.image} alt={`Live try-on result with ${top.name}`} />

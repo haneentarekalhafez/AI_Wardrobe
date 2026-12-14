@@ -847,3 +847,15 @@ tr.goal td {
 .dialog {
   overflow: auto;
 }
+@media (max-width: 640px) {
+  /* Keep the code field and Generate button on screen until there is a result. */
+  .tryon-col .result-thumb.is-empty {
+    aspect-ratio: auto;
+    height: 72px;
+  }
+  .tryon-col .result-thumb.has-result {
+    width: auto;
+    height: min(62vh, 480px);
+    margin: 0 auto;
+  }
+}
