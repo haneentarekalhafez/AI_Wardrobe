@@ -1,0 +1,129 @@
+// Browser-side automatic tagging with CLIP (Xenova/clip-vit-base-patch32).
+// The model is downloaded only the first time the user clicks "Suggest tags"
+// and the same pipeline is reused for every later upload.
+
+import {
+  COLOR_PROMPTS,
+  PATTERN_PROMPTS,
+  STYLE_PROMPTS,
+  TYPE_PROMPTS,
+  TYPE_TO_CATEGORY,
+  type Category,
+  type Color,
+  type GarmentType,
+  type Pattern,
+  type Style,
+} from "./labels";
+
+export const MODEL_ID = "Xenova/clip-vit-base-patch32";
+
+export interface Ranked<T extends string> {
+  label: T;
+  score: number;
+}
+
+export interface TagSuggestion {
+  type: GarmentType;
+  category: Category;
+  color: Color;
+  pattern: Pattern;
+  style: Style;
+  ranked: {
+    type: Ranked<GarmentType>[];
+    color: Ranked<Color>[];
+    pattern: Ranked<Pattern>[];
+    style: Ranked<Style>[];
+  };
+  dtype: string;
+}
+
+let worker: Worker | null = null;
+let nextId = 0;
+let modelReady = false;
+const pending = new Map<
+  number,
+  { resolve: (s: Array<{ label: string; score: number }>) => void; reject: (e: Error) => void; onProgress?: (p: LoadProgress) => void }
+>();
+
+export type LoadProgress = { status: string; file?: string; progress?: number };
+
+export function isModelLoaded() {
+  return modelReady;
+}
+
+function getWorker() {
+  if (!worker) {
+    worker = new Worker(new URL("./tagger.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = (e: MessageEvent) => {
+      const msg = e.data;
+      if (msg.kind === "progress") {
+        if (msg.progress?.status === "analyzing") modelReady = true;
+        for (const p of pending.values()) p.onProgress?.(msg.progress);
+      } else if (msg.kind === "result") {
+        pending.get(msg.id)?.resolve(msg.scores);
+        pending.delete(msg.id);
+      } else if (msg.kind === "error") {
+        pending.get(msg.id)?.reject(new Error(msg.message));
+        pending.delete(msg.id);
+      }
+    };
+    worker.onerror = () => {
+      for (const p of pending.values()) p.reject(new Error("The tagging worker crashed."));
+      pending.clear();
+      worker?.terminate();
+      worker = null;
+      modelReady = false;
+    };
+  }
+  return worker;
+}
+
+function rankField<T extends string>(
+  prompts: Record<T, string>,
+  scores: Map<string, number>,
+): Ranked<T>[] {
+  const entries = (Object.entries(prompts) as [T, string][]).map(([label, prompt]) => ({
+    label,
+    raw: scores.get(prompt) ?? 0,
+  }));
+  // CLIP's softmax over all prompts, renormalized over this field's own list,
+  // equals a softmax over this field's prompts alone.
+  const total = entries.reduce((s, e) => s + e.raw, 0) || 1;
+  return entries
+    .map((e) => ({ label: e.label, score: e.raw / total }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Classifies an image against every field's label list. The CLIP model loads in a
+ * Web Worker on the first call and is reused for later calls.
+ */
+export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) => void): Promise<TagSuggestion> {
+  const prompts = [
+    ...Object.values<string>(TYPE_PROMPTS),
+    ...Object.values<string>(COLOR_PROMPTS),
+    ...Object.values<string>(PATTERN_PROMPTS),
+    ...Object.values<string>(STYLE_PROMPTS),
+  ];
+  const w = getWorker();
+  const id = ++nextId;
+  const out = await new Promise<Array<{ label: string; score: number }>>((resolve, reject) => {
+    pending.set(id, { resolve, reject, onProgress });
+    w.postMessage({ id, image, prompts });
+  });
+  const scores = new Map(out.map((o) => [o.label, o.score]));
+
+  const type = rankField(TYPE_PROMPTS, scores);
+  const color = rankField(COLOR_PROMPTS, scores);
+  const pattern = rankField(PATTERN_PROMPTS, scores);
+  const style = rankField(STYLE_PROMPTS, scores);
+  return {
+    type: type[0].label,
+    category: TYPE_TO_CATEGORY[type[0].label],
+    color: color[0].label,
+    pattern: pattern[0].label,
+    style: style[0].label,
+    ranked: { type, color, pattern, style },
+    dtype: "q8",
+  };
+}
