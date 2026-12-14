@@ -10,7 +10,7 @@
     "test": "node --experimental-strip-types --test src/lib/ucs.test.ts"
   },
   "engines": {
-    "node": ">=22.6"
+    "node": "22.x"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
