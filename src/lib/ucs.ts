@@ -6,16 +6,29 @@
 //          and, when a layer is wanted, Outerwear is added last.
 // Actions: add one garment of the next category in that order.
 // Step cost of adding garment g to state s:
-//   +2 occasion  if an occasion is selected and g has no style tag in that occasion's group
+//   +2 occasion  if an occasion is selected and g does not suit it. A formality the user set
+//                decides where the occasion expects one; otherwise g's style tags decide.
 //   +1 style     if a preferred style is selected and g does not have that tag
+//   +1 weather   if a weather is selected and g is tagged only for other weather
 //   +1 color     for each earlier piece whose color differs from g's when neither is neutral
 //                (each pair is scored once, when its second garment is added)
-// Goal:    a state with every piece. The search stops the first time a goal state is
-//          removed from the priority queue, which is what makes the result optimal.
+// Goal:    a state with every piece. Goals leave the queue in order of total cost, so the
+//          first is optimal and continuing gives the next best. The search stops after
+//          `maxLooks` goals. No outfit can repeat, because each state has one parent.
 // Ties:    garments are expanded in ascending id order and equal costs leave the queue
 //          in insertion order, so the same wardrobe always gives the same answer.
 
-import { NEUTRALS, OCCASION_STYLES, type Category, type Color, type Occasion, type Style } from "./labels.ts";
+import {
+  NEUTRALS,
+  OCCASION_FORMALITY,
+  OCCASION_STYLES,
+  type Category,
+  type Color,
+  type Formality,
+  type Occasion,
+  type Style,
+  type Weather,
+} from "./labels.ts";
 
 export interface SearchGarment {
   id: string;
@@ -23,13 +36,20 @@ export interface SearchGarment {
   category: Category;
   color: Color;
   styles: Style[];
+  formality?: Formality; // undefined = unspecified
+  weather?: Weather[]; // undefined or empty = unspecified
 }
 
 export type OutfitType = "separates" | "one-piece";
 
-export interface SearchOptions {
-  occasion: Occasion | null; // null = any
-  style: Style | null; // null = any
+/** null = no preference */
+export interface Preferences {
+  occasion: Occasion | null;
+  style: Style | null;
+  weather: Weather | null;
+}
+
+export interface SearchOptions extends Preferences {
   outfitType: OutfitType;
   outerwear: boolean;
 }
@@ -50,6 +70,7 @@ export interface StepBreakdown {
   garment: SearchGarment;
   occasionCost: number; // 0 or 2
   styleCost: number; // 0 or 1
+  weatherCost: number; // 0 or 1
   colorCosts: ColorCost[]; // one entry per earlier piece
   stepCost: number;
 }
@@ -65,20 +86,19 @@ export interface TraceEntry {
   order: number; // 1-based removal order from the priority queue
   pieces: string[];
   cost: number;
-  isGoal: boolean;
+  look: number; // 1, 2, 3 for a complete outfit, 0 for a partial one
   frontierSize: number; // queue size right after this removal
+}
+
+export interface Look {
+  outfit: SearchGarment[];
+  breakdown: StepBreakdown[];
+  totalCost: number;
 }
 
 export type SearchResult =
   | { ok: false; missing: Category[] }
-  | {
-      ok: true;
-      outfit: SearchGarment[];
-      breakdown: StepBreakdown[];
-      totalCost: number;
-      trace: TraceEntry[];
-      generated: number;
-    };
+  | { ok: true; looks: Look[]; trace: TraceEntry[]; generated: number };
 
 /** Binary min-heap ordered by (cost, seq). */
 export class PriorityQueue {
@@ -131,62 +151,56 @@ export function isNeutral(c: Color) {
   return NEUTRALS.has(c);
 }
 
-export function stepCost(
-  state: SearchGarment[],
-  g: SearchGarment,
-  { occasion, style }: Pick<SearchOptions, "occasion" | "style">,
-): StepBreakdown {
-  const occasionCost = occasion && !g.styles.some((s) => OCCASION_STYLES[occasion].includes(s)) ? 2 : 0;
+export function suitsOccasion(g: Pick<SearchGarment, "styles" | "formality">, occasion: Occasion) {
+  const expected = OCCASION_FORMALITY[occasion];
+  if (expected && g.formality) return expected.includes(g.formality);
+  return g.styles.some((s) => OCCASION_STYLES[occasion].includes(s));
+}
+
+export function stepCost(state: SearchGarment[], g: SearchGarment, { occasion, style, weather }: Preferences): StepBreakdown {
+  const occasionCost = occasion && !suitsOccasion(g, occasion) ? 2 : 0;
   const styleCost = style && !g.styles.includes(style) ? 1 : 0;
+  const weatherCost = weather && g.weather?.length && !g.weather.includes(weather) ? 1 : 0;
   const colorCosts: ColorCost[] = state.map((p) => ({
     withId: p.id,
     withName: p.name,
     colors: [p.color, g.color],
     cost: p.color !== g.color && !isNeutral(p.color) && !isNeutral(g.color) ? 1 : 0,
   }));
-  const total = occasionCost + styleCost + colorCosts.reduce((s, c) => s + c.cost, 0);
-  return { garment: g, occasionCost, styleCost, colorCosts, stepCost: total };
+  const total = occasionCost + styleCost + weatherCost + colorCosts.reduce((s, c) => s + c.cost, 0);
+  return { garment: g, occasionCost, styleCost, weatherCost, colorCosts, stepCost: total };
 }
 
-export function uniformCostSearch(garments: SearchGarment[], options: SearchOptions): SearchResult {
+const byId = (a: SearchGarment, b: SearchGarment) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export function uniformCostSearch(garments: SearchGarment[], options: SearchOptions, maxLooks = 3): SearchResult {
   const order = searchOrder(options);
   const missing = order.filter((c) => !garments.some((g) => g.category === c));
   if (missing.length) return { ok: false, missing };
 
   const byCategory = new Map<Category, SearchGarment[]>(
-    order.map((c) => [
-      c,
-      garments.filter((g) => g.category === c).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    ]),
+    order.map((c) => [c, garments.filter((g) => g.category === c).sort(byId)]),
   );
 
   let seq = 0;
   const frontier = new PriorityQueue();
   frontier.push({ pieces: [], breakdown: [], cost: 0, seq: seq++ });
   const trace: TraceEntry[] = [];
+  const looks: Look[] = [];
 
-  while (frontier.size > 0) {
+  while (frontier.size > 0 && looks.length < maxLooks) {
     const node = frontier.pop()!;
     const isGoal = node.pieces.length === order.length;
+    if (isGoal) looks.push({ outfit: node.pieces, breakdown: node.breakdown, totalCost: node.cost });
     trace.push({
       order: trace.length + 1,
       pieces: node.pieces.map((p) => p.name),
       cost: node.cost,
-      isGoal,
+      look: isGoal ? looks.length : 0,
       frontierSize: frontier.size,
     });
-    if (isGoal) {
-      return {
-        ok: true,
-        outfit: node.pieces,
-        breakdown: node.breakdown,
-        totalCost: node.cost,
-        trace,
-        generated: seq,
-      };
-    }
-    const nextCategory = order[node.pieces.length];
-    for (const g of byCategory.get(nextCategory)!) {
+    if (isGoal) continue;
+    for (const g of byCategory.get(order[node.pieces.length])!) {
       const b = stepCost(node.pieces, g, options);
       frontier.push({
         pieces: [...node.pieces, g],
@@ -196,48 +210,77 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
       });
     }
   }
-  // Unreachable when every category has at least one garment.
-  return { ok: false, missing: order };
+  return { ok: true, looks, trace, generated: seq };
+}
+
+/** Total cost of a complete outfit under the same rules as the search. */
+export const outfitCost = (pieces: SearchGarment[], p: Preferences) =>
+  pieces.reduce((sum, g, i) => sum + stepCost(pieces.slice(0, i), g, p).stepCost, 0);
+
+/** The best garments to swap in for one piece while the rest of the look stays the same. */
+export function bestSwaps(outfit: SearchGarment[], index: number, garments: SearchGarment[], p: Preferences, max = 4): SearchGarment[] {
+  const current = outfit[index];
+  return garments
+    .filter((g) => g.category === current.category && g.id !== current.id)
+    .sort(byId)
+    .map((g) => ({ g, cost: outfitCost(outfit.map((x, i) => (i === index ? g : x)), p) }))
+    .sort((a, b) => a.cost - b.cost)
+    .slice(0, max)
+    .map((x) => x.g);
 }
 
 const list = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-/** One to three short sentences for the user, built only from the actual score breakdown. */
-export function summarize(breakdown: StepBreakdown[], { occasion, style }: SearchOptions): string[] {
-  const out: string[] = [];
+const FOR_OCCASION: Record<Occasion, string> = {
+  Everyday: "everyday wear",
+  University: "university",
+  Work: "work",
+  Dinner: "dinner",
+  "Formal event": "a formal event",
+  Workout: "a workout",
+};
+
+/** One short explanation for the user, built only from the actual score breakdown. */
+export function summarize({ breakdown }: Look, { occasion, style, weather }: Preferences): string {
   const names = (steps: StepBreakdown[]) => list(steps.map((s) => s.garment.name));
   const offOccasion = breakdown.filter((s) => s.occasionCost > 0);
   const offStyle = breakdown.filter((s) => s.styleCost > 0);
+  const offWeather = breakdown.filter((s) => s.weatherCost > 0);
   const clashes = breakdown.flatMap((s) =>
     s.colorCosts.filter((c) => c.cost > 0).map((c) => `${c.colors[0].toLowerCase()} with ${c.colors[1].toLowerCase()}`),
   );
 
   const good: string[] = [];
-  if (occasion && !offOccasion.length) good.push(`suits ${occasion === "Formal event" ? "a formal event" : occasion.toLowerCase()}`);
+  if (occasion && !offOccasion.length) good.push(`suits ${FOR_OCCASION[occasion]}`);
   if (style && !offStyle.length) good.push(`matches your ${style.toLowerCase()} style`);
+  if (weather && !offWeather.length) good.push(`has nothing unsuited to ${weather.toLowerCase()} weather`);
   if (!clashes.length) good.push("has colors that work together");
-  if (good.length) out.push(`This look ${list(good)}.`);
 
-  const compromises: string[] = [];
-  if (offOccasion.length) compromises.push(`${names(offOccasion)} ${offOccasion.length > 1 ? "aren't" : "isn't"} tagged for ${occasion}`);
-  if (offStyle.length) compromises.push(`${names(offStyle)} ${offStyle.length > 1 ? "aren't" : "isn't"} tagged ${style}`);
-  if (clashes.length) compromises.push(`it pairs ${list([...new Set(clashes)])}`);
-  if (compromises.length) {
-    out.push(`Small compromise: ${compromises.join("; ")}. No other combination in your wardrobe scored better.`);
-  }
-  return out;
+  const off: string[] = [];
+  if (offOccasion.length) off.push(`${names(offOccasion)} may not suit ${FOR_OCCASION[occasion!]}`);
+  if (offStyle.length) off.push(`no ${style!.toLowerCase()} tag on ${names(offStyle)}`);
+  if (offWeather.length) off.push(`${names(offWeather)} may not suit ${weather!.toLowerCase()} weather`);
+  if (clashes.length) off.push(`it pairs ${list([...new Set(clashes)])}`);
+  const out: string[] = [];
+  if (good.length) out.push(`This look ${list(good)}.`);
+  if (off.length) out.push(`${off.length > 1 ? "Compromises" : "One compromise"}: ${off.join("; ")}.`);
+  return out.join(" ");
 }
 
-/** The full cost breakdown, line by line, for the "How this outfit was chosen" section. */
-export function explain(breakdown: StepBreakdown[], { occasion, style }: SearchOptions): string[] {
+/** The full cost breakdown, line by line, for the "How this look was chosen" section. */
+export function explain({ breakdown }: Look, { occasion, style, weather }: Preferences): string[] {
   const lines: string[] = [];
   for (const step of breakdown) {
     const g = step.garment;
     const parts: string[] = [];
-    if (occasion) parts.push(step.occasionCost ? `no tag suited to ${occasion}, +2` : `suits ${occasion}, +0`);
+    if (occasion) parts.push(step.occasionCost ? `does not suit ${occasion}, +2` : `suits ${occasion}, +0`);
     if (style) parts.push(step.styleCost ? `not ${style}, +1` : `${style}, +0`);
-    lines.push(`${g.name}: ${parts.length ? parts.join("; ") : "no occasion or style selected, +0"}.`);
+    if (weather) {
+      if (step.weatherCost) parts.push(`only for ${g.weather!.join(", ")} weather, +1`);
+      else parts.push(g.weather?.length ? `fits ${weather} weather, +0` : "weather unspecified, +0");
+    }
+    lines.push(`${g.name}: ${parts.length ? parts.join("; ") : "no preferences selected, +0"}.`);
     for (const c of step.colorCosts) {
       const [a, b] = c.colors;
       let why: string;

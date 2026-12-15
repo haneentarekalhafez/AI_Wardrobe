@@ -16,6 +16,9 @@ Each photo was resized (`<name>.jpg`) and its background removed (`cutouts/<name
 | `red-dress` | [Dressing gown](https://www.rawpixel.com/image/12850741/dressing-gown) | The Metropolitan Museum of Art | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `white-sneakers` | [White Sneakers - Coach](https://www.flickr.com/photos/83136374@N05/49688016318) | ajay_suresh | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `oxford-shoes` | [Calzoleria Toscana Brown](https://www.flickr.com/photos/85546319@N04/11402236633) | Menswear Market | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| `leather-handbag` | [Stylish Brown Leather Handbag Isolated On White Background](https://www.flickr.com/photos/198895458@N04/53097411519) | personalgraphic.official | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `blue-tote` | [Upcycled Tote Bag](https://www.flickr.com/photos/142938205@N05/28748428697) | DeltaNewsHub | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| `black-hat` | [Simplicity Unisex Timelessly Classic Manhattan Fedora Hat](https://www.flickr.com/photos/185449710@N03/49088852877) | Shopping Guide 7 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `legacy-blue-jeans` (cutout only) | [my ol' jeans](https://www.flickr.com/photos/99861378@N00/5690411553) | aesop | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
 | `legacy-brown-shoes` (cutout only) | [Brown leather shoes](https://www.rawpixel.com/image/6032767/photo-image-public-domain-fashion-free) | rawpixel | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 

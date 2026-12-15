@@ -5,13 +5,13 @@ import { deleteGarment, listGarments, putGarment, resetWardrobe, seedOnce, type 
 import { PHOTO_CREDITS } from "@/lib/seed";
 import { tryOnPick } from "@/lib/tryon";
 import { GarmentDialog } from "./GarmentDialog";
-import { OutfitTab } from "./OutfitTab";
+import { OutfitsTab } from "./OutfitsTab";
 import { TryOnTab } from "./TryOnTab";
 import { WardrobeTab } from "./WardrobeTab";
 
 const TABS = [
   { id: "wardrobe", label: "My Wardrobe" },
-  { id: "outfit", label: "Suggest an Outfit" },
+  { id: "outfit", label: "Outfits" },
   { id: "tryon", label: "Virtual Try-On" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -21,7 +21,7 @@ export function WardrobeApp() {
   const [garments, setGarments] = useState<Garment[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ editing: Garment | null } | null>(null);
-  const [tryOn, setTryOn] = useState<{ id: string | null; fromOutfit: boolean }>({ id: null, fromOutfit: false });
+  const [tryOn, setTryOn] = useState<{ id: string | null; fromOutfit: "picked" | "unsupported" | null }>({ id: null, fromOutfit: null });
 
   const refresh = useCallback(async () => {
     setGarments(await listGarments());
@@ -42,6 +42,11 @@ export function WardrobeApp() {
   function go(next: TabId) {
     setTab(next);
     window.scrollTo(0, 0);
+  }
+
+  function addItem() {
+    go("wardrobe");
+    setDialog({ editing: null });
   }
 
   async function remove(g: Garment) {
@@ -75,18 +80,7 @@ export function WardrobeApp() {
           <WardrobeTab garments={garments} loadError={loadError} onEdit={(g) => setDialog({ editing: g })} onDelete={remove} />
           <footer className="site-footer">
             <details>
-              <summary>About and photo credits</summary>
-              <p>
-                Intro to AI course project. Your wardrobe stays in this browser.{" "}
-                <a href="https://github.com/haneentarekalhafez/AI_Wardrobe" target="_blank" rel="noreferrer">
-                  Source code and credits
-                </a>
-                . Background removal by{" "}
-                <a href="https://github.com/imgly/background-removal-js" target="_blank" rel="noreferrer">
-                  IMG.LY
-                </a>{" "}
-                (AGPL-3.0).
-              </p>
+              <summary>Photo credits</summary>
               <ul className="credits">
                 {PHOTO_CREDITS.map(({ name, credit }) => (
                   <li key={name}>
@@ -102,26 +96,37 @@ export function WardrobeApp() {
                   </li>
                 ))}
               </ul>
-              <button
-                type="button"
-                className="link-btn"
-                onClick={async () => {
-                  if (!window.confirm("Remove all your items and bring back the demo wardrobe?")) return;
-                  await resetWardrobe();
-                  await refresh();
-                }}
-              >
-                Reset to demo wardrobe
-              </button>
+              <p>
+                Background removal by{" "}
+                <a href="https://github.com/imgly/background-removal-js" target="_blank" rel="noreferrer">
+                  IMG.LY
+                </a>{" "}
+                (AGPL-3.0).{" "}
+                <a href="https://github.com/haneentarekalhafez/AI_Wardrobe" target="_blank" rel="noreferrer">
+                  App source code
+                </a>
+              </p>
             </details>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={async () => {
+                if (!window.confirm("Remove all your items and bring back the demo wardrobe?")) return;
+                await resetWardrobe();
+                await refresh();
+              }}
+            >
+              Reset to demo wardrobe
+            </button>
           </footer>
         </section>
-        <section hidden={tab !== "outfit"} aria-label="Suggest an Outfit">
-          <OutfitTab
+        <section hidden={tab !== "outfit"} aria-label="Outfits">
+          <OutfitsTab
             garments={garments ?? []}
+            onAdd={addItem}
             onStyleMe={(outfit) => {
               const pick = tryOnPick(outfit);
-              setTryOn({ id: pick?.id ?? null, fromOutfit: !!pick });
+              setTryOn({ id: pick?.id ?? null, fromOutfit: pick ? "picked" : "unsupported" });
               go("tryon");
             }}
           />
@@ -130,7 +135,7 @@ export function WardrobeApp() {
           <TryOnTab
             garments={garments ?? []}
             selectedId={tryOn.id}
-            onSelect={(id) => setTryOn({ id, fromOutfit: false })}
+            onSelect={(id) => setTryOn({ id, fromOutfit: null })}
             fromOutfit={tryOn.fromOutfit}
             onShowOutfit={() => go("outfit")}
           />
@@ -138,14 +143,7 @@ export function WardrobeApp() {
       </main>
 
       <div className="add-bar">
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            go("wardrobe");
-            setDialog({ editing: null });
-          }}
-        >
+        <button type="button" className="btn btn-primary" onClick={addItem}>
           + Add Item
         </button>
       </div>

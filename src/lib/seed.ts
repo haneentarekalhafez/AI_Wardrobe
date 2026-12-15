@@ -2,7 +2,16 @@
 // original photo and a cutout made with the app's own background removal.
 // Wardrobes saved earlier are never replaced by these.
 
-import { TYPE_TO_CATEGORY, type Category, type Color, type GarmentType, type Pattern, type Style } from "./labels.ts";
+import {
+  TYPE_TO_CATEGORY,
+  type Category,
+  type Color,
+  type Formality,
+  type GarmentType,
+  type Pattern,
+  type Style,
+  type Weather,
+} from "./labels.ts";
 
 export interface Credit {
   title: string;
@@ -22,6 +31,8 @@ export interface SeedGarment {
   color: Color;
   pattern: Pattern;
   styles: Style[];
+  formality?: Formality;
+  weather?: Weather[];
   credit: Credit;
 }
 
@@ -36,6 +47,7 @@ const seed = (
   color: Color,
   styles: Style[],
   credit: Credit,
+  extra: { weather?: Weather[]; formality?: Formality } = {},
 ): SeedGarment => ({
   id: `seed-${file}`,
   name,
@@ -47,6 +59,7 @@ const seed = (
   pattern: "Solid",
   styles,
   credit,
+  ...extra,
 });
 
 export const SEED_GARMENTS: SeedGarment[] = [
@@ -56,42 +69,42 @@ export const SEED_GARMENTS: SeedGarment[] = [
     license: "CC BY-SA 2.0",
     licenseUrl: BYSA2,
     source: "https://www.flickr.com/photos/35754040@N04/8052454047",
-  }),
+  }, { weather: ["Hot", "Mild"] }),
   seed("blue-tee", "Blue T-shirt", "T-shirt", "Blue", ["Casual", "Streetwear"], {
     title: "New Blank Front - Blue Jean",
     author: "ir0cko",
     license: "CC BY 2.0",
     licenseUrl: BY2,
     source: "https://www.flickr.com/photos/68525400@N00/3474684148",
-  }),
-  seed("linen-shirt", "Beige Linen Shirt", "Button-down shirt", "Beige", ["Smart casual", "Minimalist", "Workwear", "Elegant"], {
+  }, { weather: ["Hot", "Mild"] }),
+  seed("linen-shirt", "Beige Linen Shirt", "Shirt", "Beige", ["Smart casual", "Minimalist", "Workwear", "Elegant"], {
     title: "Linen Shirt in Oyster",
     author: "kellyhogaboom",
     license: "CC BY-SA 2.0",
     licenseUrl: BYSA2,
     source: "https://www.flickr.com/photos/11597293@N00/48145980407",
-  }),
-  seed("navy-blazer", "Navy Blazer", "Blazer", "Navy", ["Smart casual", "Dressy", "Workwear"], {
+  }, { weather: ["Hot", "Mild"] }),
+  seed("navy-blazer", "Navy Blazer", "Blazer", "Navy", ["Smart casual", "Workwear", "Classic", "Preppy"], {
     title: "Don Bradman's South Australian team blazer",
     author: "State Library of South Australia",
     license: "CC BY 2.0",
     licenseUrl: BY2,
     source: "https://www.flickr.com/photos/32600408@N06/9463210582",
-  }),
-  seed("trench-coat", "Beige Trench Coat", "Trench coat", "Beige", ["Smart casual", "Workwear", "Elegant"], {
+  }, { weather: ["Mild"], formality: "Smart casual" }),
+  seed("trench-coat", "Beige Trench Coat", "Trench coat", "Beige", ["Smart casual", "Workwear", "Elegant", "Classic"], {
     title: "Burberry Trench",
     author: "GuySie",
     license: "CC BY-SA 2.0",
     licenseUrl: BYSA2,
     source: "https://www.flickr.com/photos/76491533@N00/8745876380",
-  }),
+  }, { weather: ["Mild", "Rainy"] }),
   seed("straight-jeans", "Blue Jeans", "Jeans", "Blue", ["Casual", "Streetwear"], {
     title: "Levi's 501 Raw's: 22 Months later",
     author: "carianoff",
     license: "CC BY-SA 2.0",
     licenseUrl: BYSA2,
     source: "https://www.flickr.com/photos/20957859@N07/4909034216",
-  }),
+  }, { weather: ["Mild", "Cold"] }),
   seed("gray-trousers", "Gray Trousers", "Trousers", "Gray", ["Smart casual", "Dressy", "Workwear"], {
     title: "Pants",
     author: "Menswear Market",
@@ -105,20 +118,41 @@ export const SEED_GARMENTS: SeedGarment[] = [
     license: "CC0 1.0",
     licenseUrl: CC0,
     source: "https://www.rawpixel.com/image/12850741/dressing-gown",
-  }),
+  }, { weather: ["Mild", "Cold"], formality: "Formal" }),
   seed("white-sneakers", "White Sneakers", "Sneakers", "White", ["Casual", "Sporty", "Streetwear"], {
     title: "White Sneakers - Coach",
     author: "ajay_suresh",
     license: "CC BY 2.0",
     licenseUrl: BY2,
     source: "https://www.flickr.com/photos/83136374@N05/49688016318",
-  }),
+  }, { weather: ["Hot", "Mild"] }),
   seed("oxford-shoes", "Brown Oxford Shoes", "Oxford shoes", "Brown", ["Smart casual", "Dressy", "Elegant"], {
     title: "Calzoleria Toscana Brown",
     author: "Menswear Market",
     license: "CC BY 2.0",
     licenseUrl: BY2,
     source: "https://www.flickr.com/photos/85546319@N04/11402236633",
+  }, { weather: ["Mild", "Cold"], formality: "Formal" }),
+  seed("leather-handbag", "Brown Leather Handbag", "Handbag", "Brown", ["Smart casual", "Classic", "Workwear"], {
+    title: "Stylish Brown Leather Handbag Isolated On White Background",
+    author: "personalgraphic.official",
+    license: "CC0 1.0",
+    licenseUrl: CC0,
+    source: "https://www.flickr.com/photos/198895458@N04/53097411519",
+  }),
+  seed("blue-tote", "Blue Tote", "Tote", "Blue", ["Casual", "Minimalist"], {
+    title: "Upcycled Tote Bag",
+    author: "DeltaNewsHub",
+    license: "CC BY 2.0",
+    licenseUrl: BY2,
+    source: "https://www.flickr.com/photos/142938205@N05/28748428697",
+  }),
+  seed("black-hat", "Black Hat", "Hat", "Black", ["Smart casual", "Classic"], {
+    title: "Simplicity Unisex Timelessly Classic Manhattan Fedora Hat",
+    author: "Shopping Guide 7",
+    license: "CC0 1.0",
+    licenseUrl: CC0,
+    source: "https://www.flickr.com/photos/185449710@N03/49088852877",
   }),
 ];
 

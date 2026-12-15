@@ -2,8 +2,11 @@
 // block the page. The pipeline is created on the first request and reused.
 
 import { pipeline, env, RawImage } from "@huggingface/transformers";
+import { resumableFetch } from "./resumableFetch";
 
 env.allowLocalModels = false;
+
+env.fetch = resumableFetch;
 
 const MODEL_ID = "Xenova/clip-vit-base-patch32";
 

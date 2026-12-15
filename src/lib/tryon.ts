@@ -13,7 +13,12 @@ export const TRY_ON_CATEGORY: Partial<Record<Category, TryOnCategory>> = {
 
 export const canTryOn = (g: { category: Category }) => g.category in TRY_ON_CATEGORY;
 
-/** The piece "Style Me" carries over: the outfit's exact top, or its one-piece. */
+const PREFERRED: Category[] = ["Top", "One-piece", "Bottom", "Outerwear"];
+
+/** The piece "Style Me" carries over: the outfit's exact top, or else its next supported piece. */
 export function tryOnPick<T extends { category: Category }>(outfit: T[]): T | undefined {
-  return outfit.find((g) => g.category === "Top") ?? outfit.find((g) => g.category === "One-piece");
+  for (const c of PREFERRED) {
+    const g = outfit.find((p) => p.category === c);
+    if (g) return g;
+  }
 }

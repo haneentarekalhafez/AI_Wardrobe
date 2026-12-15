@@ -6,11 +6,15 @@ import {
   CATEGORY_LABEL,
   COLORS,
   COLOR_SWATCH,
+  FORMALITIES,
   PATTERNS,
   STYLES,
   TYPE_TO_CATEGORY,
+  WEATHERS,
+  typeLabel,
   typesFor,
   type Category,
+  type Formality,
   type GarmentType,
   type Pattern,
   type SavedType,
@@ -18,7 +22,7 @@ import {
 } from "@/lib/labels";
 import { finishAfterSave, makeCutout, unfinishedCutout } from "@/lib/cutout";
 import { newId, type Garment } from "@/lib/db";
-import { ALL_FIELDS, EMPTY_FORM, applySuggestion, changeCategory, clearUntouched, type Field, type FormValues } from "@/lib/formLogic";
+import { ALL_FIELDS, EMPTY_FORM, applySuggestion, changeCategory, clearUntouched, withTypeDefaults, type Field, type FormValues } from "@/lib/formLogic";
 import { ACCEPT_ATTR, checkImageFile, resizeImage } from "@/lib/images";
 import { suggestTags, type LoadProgress, type TagSuggestion } from "@/lib/tagger";
 import { useObjectUrl } from "@/lib/useObjectUrl";
@@ -57,7 +61,15 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
   const [name, setName] = useState(editing?.name ?? "");
   const [form, setForm] = useState<FormState>(() => ({
     values: editing
-      ? { category: editing.category, type: editing.type, color: editing.color, pattern: editing.pattern, styles: editing.styles }
+      ? {
+          category: editing.category,
+          type: editing.type,
+          color: editing.color,
+          pattern: editing.pattern,
+          styles: editing.styles,
+          formality: editing.formality ?? "",
+          weather: editing.weather ?? [],
+        }
       : EMPTY_FORM,
     // Saved tags are confirmed choices.
     touched: new Set(editing ? ALL_FIELDS : []),
@@ -148,7 +160,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
     setForm((f) => ({ ...f, values: change(f), touched: new Set([...f.touched, field]) }));
 
   const { values, touched, suggestion } = form;
-  const { category, type, color, pattern, styles } = values;
+  const { category, type, color, pattern, styles, formality, weather } = values;
   const missing = [
     !original && "a photo",
     !category && "a category",
@@ -178,6 +190,8 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
         color,
         pattern,
         styles: STYLES.filter((s) => styles.includes(s)),
+        formality: formality || undefined,
+        weather: weather.length ? WEATHERS.filter((w) => weather.includes(w)) : undefined,
         original,
         display,
         displayEdited: showCutout,
@@ -253,7 +267,15 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
               {tagJob === "working" && tagProgress !== null && (
                 <p className="hint">The first photo takes longer. You can fill in the form and save now.</p>
               )}
-              {tagJob === "failed" && <p className="hint">Tags couldn&apos;t be suggested. Please choose them yourself.</p>}
+              {tagJob === "failed" && (
+                <p className="hint">
+                  Tags couldn&apos;t be suggested. Choose them yourself or{" "}
+                  <button type="button" className="link-btn" onClick={() => original && startTags(original)}>
+                    try again
+                  </button>
+                  .
+                </p>
+              )}
             </div>
 
             {original && (cutout || preparing) && (
@@ -322,11 +344,12 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
                   value={type}
                   onChange={(e) => {
                     const next = e.target.value as SavedType;
-                    edit("type", (f) => ({
-                      ...f.values,
-                      type: next,
-                      category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType],
-                    }));
+                    edit("type", (f) =>
+                      withTypeDefaults(
+                        { ...f.values, type: next, category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType] },
+                        f.touched,
+                      ),
+                    );
                   }}
                 >
                   <option value="" disabled>
@@ -335,14 +358,14 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
                   {category
                     ? typesFor(category, type).map((t) => (
                         <option key={t} value={t}>
-                          {t}
+                          {typeLabel(t)}
                         </option>
                       ))
                     : CATEGORIES.map((c) => (
                         <optgroup key={c} label={CATEGORY_LABEL[c]}>
                           {typesFor(c).map((t) => (
                             <option key={t} value={t}>
-                              {t}
+                              {typeLabel(t)}
                             </option>
                           ))}
                         </optgroup>
@@ -411,6 +434,46 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
               </div>
             </div>
 
+            <div className="field-row">
+              <label className="field">
+                <span>Formality {formality && suggested("formality")}</span>
+                <select
+                  name="formality"
+                  value={formality}
+                  onChange={(e) => {
+                    const next = e.target.value as Formality | "";
+                    edit("formality", (f) => ({ ...f.values, formality: next }));
+                  }}
+                >
+                  <option value="">Unspecified</option>
+                  {FORMALITIES.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="field">
+                <span>Weather {weather.length ? suggested("weather") : <small className="muted">Unspecified</small>}</span>
+                <div className="chips">
+                  {WEATHERS.map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      aria-pressed={weather.includes(w)}
+                      className={`chip ${weather.includes(w) ? "on" : ""}`}
+                      onClick={() =>
+                        edit("weather", (f) => ({
+                          ...f.values,
+                          weather: f.values.weather.includes(w) ? f.values.weather.filter((x) => x !== w) : [...f.values.weather, w],
+                        }))
+                      }
+                    >
+                      {w}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <label className="field">
               <span>Name (optional)</span>
               <input
@@ -430,7 +493,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
               {saveError}
             </p>
           )}
-          {original && missing.length > 0 && !saveError && <p className="hint foot-note">Still needed: {missing.join(", ")}</p>}
+          {original && missing.length > 0 && !saveError && tagJob !== "working" && <p className="hint foot-note">Still needed: {missing.join(", ")}</p>}
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>

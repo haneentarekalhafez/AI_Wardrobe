@@ -1,7 +1,7 @@
 // IndexedDB storage for the wardrobe. Only confirmed garments are stored here.
 // Personal try-on photos and generated results are never written to storage.
 
-import type { Category, Color, Pattern, SavedType, Style } from "./labels";
+import type { Category, Color, Formality, Pattern, SavedType, Style, Weather } from "./labels";
 import { LEGACY_CUTOUTS, SEED_GARMENTS, type Credit } from "./seed";
 import { trimTransparent } from "./images";
 
@@ -13,6 +13,9 @@ export interface Garment {
   color: Color;
   pattern: Pattern;
   styles: Style[];
+  /** Undefined when unspecified, which includes everything saved before these fields existed. */
+  formality?: Formality;
+  weather?: Weather[];
   /** The photo exactly as uploaded (or the bundled demo photo). Never overwritten. */
   original: Blob;
   /** The photo shown in the app: the original, or an edited version such as background removed. */
@@ -192,6 +195,8 @@ export async function seedOnce(): Promise<void> {
         color: s.color,
         pattern: s.pattern,
         styles: [...s.styles],
+        formality: s.formality,
+        weather: s.weather,
         original: blobs[i][0],
         display: blobs[i][1],
         displayEdited: true,

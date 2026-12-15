@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { explain, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
-import { COLORS, NEUTRALS, OCCASIONS, OCCASION_STYLES, STYLES, type Category, type Color, type Style } from "./labels.ts";
+import { bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
+import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
 import { tryOnPick } from "./tryon.ts";
 
 const g = (id: string, category: Category, color: Color, styles: Style[]): SearchGarment => ({ id, name: id, category, color, styles });
@@ -17,17 +17,17 @@ const wardrobe: SearchGarment[] = [
   g("beige-coat", "Outerwear", "Beige", ["Elegant"]),
   g("green-scarf", "Accessory", "Green", ["Casual"]),
 ];
-const opts = (o: Partial<SearchOptions> = {}): SearchOptions => ({ occasion: null, style: null, outfitType: "separates", outerwear: false, ...o });
+const opts = (o: Partial<SearchOptions> = {}): SearchOptions => ({ occasion: null, style: null, weather: null, outfitType: "separates", outerwear: false, ...o });
 function run(o: Partial<SearchOptions>, items = wardrobe) {
   const r = uniformCostSearch(items, opts(o));
   assert.ok(r.ok);
-  return r;
+  return { ...r, ...r.looks[0] };
 }
 const ids = (r: { outfit: SearchGarment[] }) => r.outfit.map((x) => x.id);
 
-// Scoring rules written out independently of the implementation.
+// Scoring rules written out independently of the implementation. Returns every outfit's cost.
 function bruteForce(items: SearchGarment[], o: SearchOptions) {
-  let best = Infinity;
+  const costs: number[] = [];
   const order = searchOrder(o);
   const walk = (picked: SearchGarment[]) => {
     if (picked.length < order.length) {
@@ -36,14 +36,19 @@ function bruteForce(items: SearchGarment[], o: SearchOptions) {
     }
     let cost = 0;
     picked.forEach((x, i) => {
-      if (o.occasion && !OCCASION_STYLES[o.occasion].some((s) => x.styles.includes(s))) cost += 2;
+      if (o.occasion) {
+        const wanted = OCCASION_FORMALITY[o.occasion];
+        const suits = wanted && x.formality ? wanted.includes(x.formality) : OCCASION_STYLES[o.occasion].some((s) => x.styles.includes(s));
+        if (!suits) cost += 2;
+      }
       if (o.style && !x.styles.includes(o.style)) cost += 1;
+      if (o.weather && x.weather?.length && !x.weather.includes(o.weather)) cost += 1;
       for (const y of picked.slice(0, i)) if (x.color !== y.color && !NEUTRALS.has(x.color) && !NEUTRALS.has(y.color)) cost += 1;
     });
-    best = Math.min(best, cost);
+    costs.push(cost);
   };
   walk([]);
-  return best;
+  return costs.sort((a, b) => a - b);
 }
 
 test("priority queue pops by cost, then insertion order", () => {
@@ -59,7 +64,7 @@ test("priority queue pops by cost, then insertion order", () => {
 
 test("with nothing selected only colors are scored", () => {
   const r = run({});
-  assert.ok(r.breakdown.every((b) => b.occasionCost === 0 && b.styleCost === 0));
+  assert.ok(r.breakdown.every((b) => b.occasionCost + b.styleCost + b.weatherCost === 0));
   assert.equal(r.totalCost, 0);
   const clash = run({}, [g("t", "Top", "Red", []), g("b", "Bottom", "Green", []), g("s", "Shoes", "Blue", [])]);
   assert.equal(clash.totalCost, 3); // three pairs, each scored once
@@ -83,7 +88,7 @@ test("preferred style adds 1 per garment without the tag, separately from occasi
 test("a style no garment has still returns the best available outfit", () => {
   const r = run({ style: "Streetwear" });
   assert.equal(r.totalCost, 3);
-  assert.match(summarize(r.breakdown, opts({ style: "Streetwear" })).join(" "), /Small compromise/);
+  assert.match(summarize(r, opts({ style: "Streetwear" })), /One compromise: no streetwear tag on/);
 });
 
 test("one-piece, outerwear and accessories", () => {
@@ -103,32 +108,73 @@ test("missing categories are reported for the chosen outfit type only", () => {
   });
 });
 
+test("weather adds 1 only for garments tagged for other weather", () => {
+  const tee = { ...wardrobe[0], weather: ["Hot" as const] };
+  const items = [tee, ...wardrobe.slice(2)];
+  const cold = run({ weather: "Cold" }, items.filter((x) => x.id !== "b-navy-shirt"));
+  assert.deepEqual(cold.breakdown.map((b) => b.weatherCost), [1, 0, 0]); // the others are unspecified
+  assert.equal(run({ weather: "Hot" }, items).totalCost, 0);
+  assert.equal(run({ weather: "Cold" }, [...items, wardrobe[1]]).outfit[0].id, "b-navy-shirt");
+});
+
+test("a stated formality decides for occasions that expect one", () => {
+  const shirt = (formality?: SearchGarment["formality"]) => [{ ...wardrobe[1], formality }, ...wardrobe.slice(2)];
+  const occasionCost = (f: SearchGarment["formality"], occasion: SearchOptions["occasion"]) => run({ occasion }, shirt(f)).breakdown[0].occasionCost;
+  assert.equal(occasionCost(undefined, "Formal event"), 0); // unspecified: the Dressy tag decides
+  assert.equal(occasionCost("Smart casual", "Formal event"), 2);
+  assert.equal(occasionCost("Formal", "Formal event"), 0);
+  assert.equal(occasionCost("Smart casual", "Dinner"), 0);
+  assert.equal(occasionCost("Casual", "Work"), 2);
+  assert.equal(occasionCost("Formal", "University"), 0); // no expectation: styles decide
+});
+
+test("returns up to three distinct looks in cost order", () => {
+  const r = run({ occasion: "Dinner", style: "Dressy" });
+  assert.equal(r.looks.length, 3);
+  assert.equal(new Set(r.looks.map((l) => l.outfit.map((x) => x.id).join())).size, 3);
+  assert.deepEqual(r.trace.filter((t) => t.look).map((t) => [t.look, t.cost]), r.looks.map((l, i) => [i + 1, l.totalCost]));
+  assert.equal(run({ outfitType: "one-piece" }, wardrobe.filter((x) => x.id !== "a-white-sneakers")).looks.length, 1);
+});
+
+test("swap ideas keep the rest of the look and come cheapest first", () => {
+  const o = opts({ occasion: "Formal event" });
+  const r = run(o);
+  const swaps = bestSwaps(r.outfit, 0, wardrobe, o);
+  assert.deepEqual(swaps.map((x) => x.id), ["a-white-tee"]);
+  assert.equal(outfitCost(r.outfit, o), r.totalCost);
+});
+
 test("optimal against brute force on random wardrobes", () => {
   let seed = 7;
   const rand = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
   const cats: Category[] = ["Top", "Bottom", "Shoes", "One-piece", "Outerwear"];
   for (let i = 0; i < 150; i++) {
     const items = cats.flatMap((c) =>
-      Array.from({ length: 1 + rand(3) }, (_, k) => g(`${c}${k}`, c, COLORS[rand(COLORS.length)], STYLES.filter(() => rand(3) === 0))),
+      Array.from({ length: 1 + rand(3) }, (_, k) => ({
+        ...g(`${c}${k}`, c, COLORS[rand(COLORS.length)], STYLES.filter(() => rand(3) === 0)),
+        formality: [undefined, ...FORMALITIES][rand(4)],
+        weather: WEATHERS.filter(() => rand(3) === 0),
+      })),
     );
     const o = opts({
       occasion: [null, ...OCCASIONS][rand(OCCASIONS.length + 1)],
       style: [null, ...STYLES][rand(STYLES.length + 1)],
+      weather: [null, ...WEATHERS][rand(5)],
       outfitType: rand(2) ? "separates" : "one-piece",
       outerwear: rand(2) === 1,
     });
     const r = uniformCostSearch(items, o);
     assert.ok(r.ok);
-    assert.equal(r.totalCost, bruteForce(items, o));
-    assert.equal(r.totalCost, r.breakdown.reduce((s, b) => s + b.stepCost, 0));
+    assert.deepEqual(r.looks.map((l) => l.totalCost), bruteForce(items, o).slice(0, 3));
+    for (const l of r.looks) assert.equal(l.totalCost, l.breakdown.reduce((s, b) => s + b.stepCost, 0));
   }
 });
 
-test("trace: costs never decrease and it ends at the only goal", () => {
+test("trace: costs never decrease and it ends at the last look", () => {
   const r = run({ occasion: "Dinner", outerwear: true });
   for (let i = 1; i < r.trace.length; i++) assert.ok(r.trace[i].cost >= r.trace[i - 1].cost);
-  assert.deepEqual(r.trace.filter((t) => t.isGoal), [r.trace.at(-1)]);
-  assert.equal(r.trace.at(-1)!.cost, r.totalCost);
+  assert.equal(r.trace.at(-1)!.look, r.looks.length);
+  assert.equal(r.trace.find((t) => t.look === 1)!.cost, r.totalCost);
   assert.equal(r.trace.at(-1)!.frontierSize, r.generated - r.trace.length);
 });
 
@@ -139,10 +185,10 @@ test("same input gives the same output regardless of array order", () => {
 test("explanations come from the breakdown", () => {
   const o = opts({ occasion: "Formal event" });
   const r = run(o);
-  assert.match(explain(r.breakdown, o).join("\n"), /Navy and Brown are different non-neutral colors, \+1/);
+  assert.match(explain(r, o).join("\n"), /Navy and Brown are different non-neutral colors, \+1/);
   assert.equal(
-    summarize(r.breakdown, o).join(" "),
-    "This look suits a formal event. Small compromise: it pairs navy with brown. No other combination in your wardrobe scored better.",
+    summarize(r, o),
+    "This look suits a formal event. One compromise: it pairs navy with brown.",
   );
 });
 

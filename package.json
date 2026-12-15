@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test src/lib/ucs.test.ts src/lib/formLogic.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/ucs.test.ts src/lib/formLogic.test.ts src/lib/resumableFetch.test.ts"
   },
   "engines": {
     "node": "22.x"
