@@ -1,26 +1,66 @@
 // Label vocabularies shared by the form, the tagger and the outfit search.
 
-export const CATEGORIES = ["Top", "Bottom", "Shoes"] as const;
+export const CATEGORIES = ["Top", "Bottom", "Outerwear", "One-piece", "Shoes", "Accessory"] as const;
 export type Category = (typeof CATEGORIES)[number];
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  Top: "Tops",
+  Bottom: "Bottoms",
+  Outerwear: "Outerwear",
+  "One-piece": "Dresses & One-pieces",
+  Shoes: "Shoes",
+  Accessory: "Accessories",
+};
 
 export const TYPE_TO_CATEGORY = {
   "T-shirt": "Top",
-  Shirt: "Top",
   Blouse: "Top",
+  "Button-down shirt": "Top",
   Sweater: "Top",
-  Blazer: "Top",
+  Hoodie: "Top",
+  "Tank top": "Top",
   Jeans: "Bottom",
   Trousers: "Bottom",
   Shorts: "Bottom",
   Skirt: "Bottom",
+  Leggings: "Bottom",
+  Coat: "Outerwear",
+  "Trench coat": "Outerwear",
+  Blazer: "Outerwear",
+  "Denim jacket": "Outerwear",
+  Puffer: "Outerwear",
+  Cardigan: "Outerwear",
+  "Casual dress": "One-piece",
+  "Evening dress": "One-piece",
+  Jumpsuit: "One-piece",
   Sneakers: "Shoes",
   Loafers: "Shoes",
+  "Oxford shoes": "Shoes",
   Boots: "Shoes",
   Heels: "Shoes",
+  Sandals: "Shoes",
+  Bag: "Accessory",
+  Belt: "Accessory",
+  Scarf: "Accessory",
+  Hat: "Accessory",
+  Jewelry: "Accessory",
 } as const satisfies Record<string, Category>;
 
 export type GarmentType = keyof typeof TYPE_TO_CATEGORY;
 export const TYPES = Object.keys(TYPE_TO_CATEGORY) as GarmentType[];
+
+/** Garments saved before the list grew may have type "Shirt". They stay as they are. */
+export type SavedType = GarmentType | "Shirt";
+
+/**
+ * Types offered for a category. `current` keeps a saved garment's own type
+ * selectable even when its category predates the current list (for example a
+ * blazer that was saved under Tops).
+ */
+export function typesFor(category: Category, current?: SavedType | ""): SavedType[] {
+  const list: SavedType[] = TYPES.filter((t) => TYPE_TO_CATEGORY[t] === category);
+  return current && !list.includes(current) ? [current, ...list] : list;
+}
 
 export const COLORS = [
   "Black",
@@ -42,8 +82,30 @@ export const NEUTRALS: ReadonlySet<Color> = new Set<Color>(["Black", "White", "G
 export const PATTERNS = ["Solid", "Striped", "Plaid", "Floral", "Graphic"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
-export const STYLES = ["Casual", "Smart casual", "Dressy", "Sporty"] as const;
+export const STYLES = [
+  "Casual",
+  "Smart casual",
+  "Dressy",
+  "Sporty",
+  "Streetwear",
+  "Minimalist",
+  "Workwear",
+  "Elegant",
+] as const;
 export type Style = (typeof STYLES)[number];
+
+export const OCCASIONS = ["Everyday", "University", "Work", "Dinner", "Formal event", "Workout"] as const;
+export type Occasion = (typeof OCCASIONS)[number];
+
+/** A garment suits an occasion when it has at least one of these style tags. */
+export const OCCASION_STYLES: Record<Occasion, readonly Style[]> = {
+  Everyday: ["Casual", "Smart casual", "Streetwear", "Minimalist"],
+  University: ["Casual", "Smart casual", "Streetwear", "Minimalist"],
+  Work: ["Smart casual", "Workwear", "Dressy"],
+  Dinner: ["Smart casual", "Dressy", "Elegant"],
+  "Formal event": ["Dressy", "Elegant"],
+  Workout: ["Sporty"],
+};
 
 /** Swatches used only for the small color dot in the UI. */
 export const COLOR_SWATCH: Record<Color, string> = {
@@ -60,22 +122,38 @@ export const COLOR_SWATCH: Record<Color, string> = {
 };
 
 // Text prompts given to CLIP. Each field is ranked only against its own list.
-// Tuned on the six demo photos plus one extra tee: 25/28 field suggestions
-// correct, versus 20/28 with plain "a photo of a {label}" prompts.
 export const TYPE_PROMPTS: Record<GarmentType, string> = {
   "T-shirt": "a photo of a short-sleeved t-shirt",
-  Shirt: "a photo of a button-up shirt",
   Blouse: "a photo of a blouse",
+  "Button-down shirt": "a photo of a button-up shirt",
   Sweater: "a photo of a sweater",
-  Blazer: "a photo of a blazer jacket",
+  Hoodie: "a photo of a hoodie",
+  "Tank top": "a photo of a sleeveless tank top",
   Jeans: "a photo of jeans",
   Trousers: "a photo of trousers",
   Shorts: "a photo of shorts",
   Skirt: "a photo of a skirt",
+  Leggings: "a photo of leggings",
+  Coat: "a photo of a wool coat",
+  "Trench coat": "a photo of a trench coat",
+  Blazer: "a photo of a blazer jacket",
+  "Denim jacket": "a photo of a denim jacket",
+  Puffer: "a photo of a puffer jacket",
+  Cardigan: "a photo of a cardigan",
+  "Casual dress": "a photo of a casual dress",
+  "Evening dress": "a photo of a long evening dress",
+  Jumpsuit: "a photo of a jumpsuit",
   Sneakers: "a photo of sneakers",
-  Loafers: "a photo of leather dress shoes",
+  Loafers: "a photo of loafers",
+  "Oxford shoes": "a photo of leather dress shoes",
   Boots: "a photo of boots",
   Heels: "a photo of high heels",
+  Sandals: "a photo of sandals",
+  Bag: "a photo of a handbag",
+  Belt: "a photo of a belt",
+  Scarf: "a photo of a scarf",
+  Hat: "a photo of a hat",
+  Jewelry: "a photo of jewelry",
 };
 
 export const COLOR_PROMPTS: Record<Color, string> = Object.fromEntries(
@@ -83,16 +161,20 @@ export const COLOR_PROMPTS: Record<Color, string> = Object.fromEntries(
 ) as Record<Color, string>;
 
 export const PATTERN_PROMPTS: Record<Pattern, string> = {
-  Solid: "a photo of plain solid-colored clothing",
-  Striped: "a photo of striped clothing",
-  Plaid: "a photo of plaid clothing",
+  Solid: "a photo of plain clothing in one solid color",
+  Striped: "a photo of clothing with stripes all over",
+  Plaid: "a photo of clothing with a plaid check pattern all over",
   Floral: "a photo of clothing with a floral print",
-  Graphic: "a photo of clothing with a graphic print",
+  Graphic: "a photo of clothing with a large graphic print",
 };
 
 export const STYLE_PROMPTS: Record<Style, string> = {
-  Casual: "a photo of relaxed casual everyday clothing",
+  Casual: "a photo of casual everyday clothes such as jeans and t-shirts",
   "Smart casual": "a photo of neat smart casual clothing for the office",
   Dressy: "a photo of elegant formal clothing for an evening event",
   Sporty: "a photo of athletic sportswear for the gym",
+  Streetwear: "a photo of urban streetwear clothing",
+  Minimalist: "a photo of minimalist black and white clothing",
+  Workwear: "a photo of professional business workwear",
+  Elegant: "a photo of elegant refined clothing",
 };

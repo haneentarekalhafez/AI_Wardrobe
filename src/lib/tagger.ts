@@ -1,5 +1,5 @@
 // Browser-side automatic tagging with CLIP (Xenova/clip-vit-base-patch32).
-// The model is downloaded only the first time the user clicks "Suggest tags"
+// The model is downloaded only the first time the user uploads a photo
 // and the same pipeline is reused for every later upload.
 
 import {
@@ -14,6 +14,7 @@ import {
   type Pattern,
   type Style,
 } from "./labels";
+import { runModel, savesMemory } from "./modelQueue";
 
 export const MODEL_ID = "Xenova/clip-vit-base-patch32";
 
@@ -27,19 +28,18 @@ export interface TagSuggestion {
   category: Category;
   color: Color;
   pattern: Pattern;
-  style: Style;
+  /** The best style plus a close runner-up, if there is one. */
+  styles: Style[];
   ranked: {
     type: Ranked<GarmentType>[];
     color: Ranked<Color>[];
     pattern: Ranked<Pattern>[];
     style: Ranked<Style>[];
   };
-  dtype: string;
 }
 
 let worker: Worker | null = null;
 let nextId = 0;
-let modelReady = false;
 const pending = new Map<
   number,
   { resolve: (s: Array<{ label: string; score: number }>) => void; reject: (e: Error) => void; onProgress?: (p: LoadProgress) => void }
@@ -47,17 +47,12 @@ const pending = new Map<
 
 export type LoadProgress = { status: string; file?: string; progress?: number };
 
-export function isModelLoaded() {
-  return modelReady;
-}
-
 function getWorker() {
   if (!worker) {
     worker = new Worker(new URL("./tagger.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent) => {
       const msg = e.data;
       if (msg.kind === "progress") {
-        if (msg.progress?.status === "analyzing") modelReady = true;
         for (const p of pending.values()) p.onProgress?.(msg.progress);
       } else if (msg.kind === "result") {
         pending.get(msg.id)?.resolve(msg.scores);
@@ -72,10 +67,15 @@ function getWorker() {
       pending.clear();
       worker?.terminate();
       worker = null;
-      modelReady = false;
     };
   }
   return worker;
+}
+
+function unload() {
+  if (!savesMemory() || pending.size) return;
+  worker?.terminate();
+  worker = null;
 }
 
 function rankField<T extends string>(
@@ -105,12 +105,13 @@ export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) =>
     ...Object.values<string>(PATTERN_PROMPTS),
     ...Object.values<string>(STYLE_PROMPTS),
   ];
-  const w = getWorker();
-  const id = ++nextId;
-  const out = await new Promise<Array<{ label: string; score: number }>>((resolve, reject) => {
-    pending.set(id, { resolve, reject, onProgress });
-    w.postMessage({ id, image, prompts });
-  });
+  const classify = () =>
+    new Promise<Array<{ label: string; score: number }>>((resolve, reject) => {
+      const id = ++nextId;
+      pending.set(id, { resolve, reject, onProgress });
+      getWorker().postMessage({ id, image, prompts });
+    });
+  const out = await runModel(() => classify().finally(unload));
   const scores = new Map(out.map((o) => [o.label, o.score]));
 
   const type = rankField(TYPE_PROMPTS, scores);
@@ -122,8 +123,7 @@ export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) =>
     category: TYPE_TO_CATEGORY[type[0].label],
     color: color[0].label,
     pattern: pattern[0].label,
-    style: style[0].label,
+    styles: style.filter((s, i) => i === 0 || (i === 1 && s.score >= style[0].score * 0.75)).map((s) => s.label),
     ranked: { type, color, pattern, style },
-    dtype: "q8",
   };
 }

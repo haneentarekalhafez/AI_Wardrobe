@@ -1,166 +1,210 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CATEGORIES,
+  CATEGORY_LABEL,
   COLORS,
   COLOR_SWATCH,
   PATTERNS,
   STYLES,
-  TYPES,
   TYPE_TO_CATEGORY,
-  type Color,
+  typesFor,
+  type Category,
   type GarmentType,
   type Pattern,
+  type SavedType,
   type Style,
 } from "@/lib/labels";
+import { finishAfterSave, makeCutout, unfinishedCutout } from "@/lib/cutout";
 import { newId, type Garment } from "@/lib/db";
+import { ALL_FIELDS, EMPTY_FORM, applySuggestion, changeCategory, clearUntouched, type Field, type FormValues } from "@/lib/formLogic";
 import { ACCEPT_ATTR, checkImageFile, resizeImage } from "@/lib/images";
-import { isModelLoaded, suggestTags, type LoadProgress, type TagSuggestion } from "@/lib/tagger";
+import { suggestTags, type LoadProgress, type TagSuggestion } from "@/lib/tagger";
 import { useObjectUrl } from "@/lib/useObjectUrl";
-import { BackgroundRemover } from "./BackgroundRemover";
 
 interface Props {
   editing: Garment | null;
   onClose: () => void;
   onSave: (g: Garment) => Promise<void>;
+  /** Called when a cutout that was still running at save time has been stored. */
+  onLateCutout: () => void;
 }
 
-type TagStatus =
-  | { kind: "idle" }
-  | { kind: "loading"; text: string }
-  | { kind: "done"; suggestion: TagSuggestion }
-  | { kind: "error"; text: string };
+interface FormState {
+  values: FormValues;
+  /** Fields the user set. Suggestions never change these. */
+  touched: ReadonlySet<Field>;
+  suggestion: TagSuggestion | null;
+}
 
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+type Job = "idle" | "working" | "failed";
 
-export function GarmentDialog({ editing, onClose, onSave }: Props) {
+export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // The dialog is mounted fresh (keyed by garment) every time it opens,
-  // so its state starts from the garment being edited or from empty.
+  // Mounted fresh (keyed by garment) every time it opens.
   const [original, setOriginal] = useState<Blob | null>(editing?.original ?? null);
-  const [photoVersion, setPhotoVersion] = useState(0);
-  const [display, setDisplay] = useState<Blob | null>(editing?.display ?? null);
-  const [displayEdited, setDisplayEdited] = useState(editing?.displayEdited ?? false);
+  const [cutout, setCutout] = useState<Blob | null>(editing?.cutout ?? null);
+  const [keepOriginal, setKeepOriginal] = useState(editing ? !editing.displayEdited : false);
+  const [choseBackground, setChoseBackground] = useState(false);
+  // Set when the garment was saved while its cutout was still running.
+  const [resumeJob] = useState(() => (editing && !editing.cutout ? unfinishedCutout(editing.photoId) : undefined));
+  const [cutoutJob, setCutoutJob] = useState<Job>(resumeJob ? "working" : "idle");
+  const [tagJob, setTagJob] = useState<Job>("idle");
+  const [tagProgress, setTagProgress] = useState<number | null>(null);
   const [name, setName] = useState(editing?.name ?? "");
-  const [type, setType] = useState<GarmentType | "">(editing?.type ?? "");
-  const [color, setColor] = useState<Color | "">(editing?.color ?? "");
-  const [pattern, setPattern] = useState<Pattern | "">(editing?.pattern ?? "");
-  const [styles, setStyles] = useState<Style[]>(editing?.styles ?? []);
+  const [form, setForm] = useState<FormState>(() => ({
+    values: editing
+      ? { category: editing.category, type: editing.type, color: editing.color, pattern: editing.pattern, styles: editing.styles }
+      : EMPTY_FORM,
+    // Saved tags are confirmed choices.
+    touched: new Set(editing ? ALL_FIELDS : []),
+    suggestion: null,
+  }));
   const [fileError, setFileError] = useState<string | null>(null);
-  const [tagStatus, setTagStatus] = useState<TagStatus>({ kind: "idle" });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const tagRun = useRef(0);
+
+  // Identifies the current photo. Results that belong to an earlier one are ignored.
+  const photoId = useRef<string | undefined>(editing?.photoId);
+  const runningCutout = useRef<Promise<Blob> | null>(null);
 
   const originalUrl = useObjectUrl(original);
-  const displayUrl = useObjectUrl(display);
+  const cutoutUrl = useObjectUrl(cutout);
+  const showCutout = !keepOriginal && !!cutout;
+  const previewUrl = showCutout ? cutoutUrl : originalUrl;
+
+  const followCutout = useCallback((job: Promise<Blob>, id: string | undefined) => {
+    runningCutout.current = job;
+    job.then(
+      (blob) => {
+        if (photoId.current !== id) return;
+        runningCutout.current = null;
+        // Only stores the result: whether it is shown depends on the user's toggle.
+        setCutout(blob);
+        setCutoutJob("idle");
+      },
+      () => {
+        if (photoId.current !== id) return;
+        runningCutout.current = null;
+        setCutoutJob("failed");
+      },
+    );
+  }, []);
 
   useEffect(() => {
     const d = dialogRef.current;
-    if (d && !d.open) d.showModal();
-  }, []);
+    if (d && !d.open) {
+      d.showModal();
+      d.focus();
+    }
+    if (resumeJob) followCutout(resumeJob, photoId.current);
+  }, [followCutout, resumeJob]);
+  const preparing = cutoutJob === "working";
 
-  async function onFile(file: File | undefined) {
+  function startCutout(photo: Blob) {
+    setCutoutJob("working");
+    followCutout(makeCutout(photo), photoId.current);
+  }
+
+  async function startTags(photo: Blob) {
+    const id = photoId.current;
+    setTagJob("working");
+    setTagProgress(null);
+    const onProgress = (p: LoadProgress) => {
+      if (photoId.current !== id) return;
+      if (p.status === "progress" && p.file?.endsWith(".onnx") && typeof p.progress === "number") {
+        setTagProgress(Math.floor(p.progress));
+      } else if (p.status === "analyzing") setTagProgress(null);
+    };
+    try {
+      const s = await suggestTags(photo, onProgress);
+      if (photoId.current !== id) return;
+      setForm((f) => ({ ...f, suggestion: s, values: applySuggestion(f.values, f.touched, s) }));
+      setTagJob("idle");
+    } catch {
+      if (photoId.current === id) setTagJob("failed");
+    }
+  }
+
+  function onFile(file: File | undefined) {
     if (!file) return;
     const err = checkImageFile(file);
-    if (err) {
-      setFileError(err);
-      return;
-    }
-    setFileError(null);
-    tagRun.current++;
-    setTagStatus({ kind: "idle" });
+    setFileError(err);
+    if (err) return;
+    photoId.current = newId();
     setOriginal(file);
-    setPhotoVersion((v) => v + 1);
-    try {
-      // A lighter copy for the grid; the untouched upload is kept as `original`.
-      setDisplay(await resizeImage(file, 1200, "image/jpeg", 0.88));
-    } catch {
-      setDisplay(file);
-    }
-    setDisplayEdited(false);
+    setCutout(null);
+    setForm((f) => ({ ...f, suggestion: null, values: clearUntouched(f.values, f.touched) }));
+    if (editing && !choseBackground) setKeepOriginal(false);
+    // Independent jobs: either can fail or finish late without affecting the other.
+    startCutout(file);
+    void startTags(file);
   }
 
-  async function runTagger() {
-    if (!original) return;
-    const run = ++tagRun.current;
-    setTagStatus({
-      kind: "loading",
-      text: isModelLoaded() ? "Analyzing photo…" : "Downloading the CLIP model (about 150 MB, first time only)…",
-    });
-    const progress = (p: LoadProgress) => {
-      if (run !== tagRun.current) return;
-      if (p.status === "progress" && typeof p.progress === "number" && p.file?.endsWith(".onnx")) {
-        setTagStatus({ kind: "loading", text: `Downloading the CLIP model… ${Math.round(p.progress)}%` });
-      } else if (p.status === "ready" || p.status === "analyzing") {
-        setTagStatus({ kind: "loading", text: "Analyzing photo…" });
-      }
-    };
-    try {
-      // Always classify the original upload, never the background-removed version.
-      const s = await suggestTags(original, progress);
-      if (run !== tagRun.current) return;
-      setType(s.type);
-      setColor(s.color);
-      setPattern(s.pattern);
-      setStyles((prev) => (prev.includes(s.style) ? prev : [s.style, ...prev]));
-      setTagStatus({ kind: "done", suggestion: s });
-    } catch (e) {
-      if (run !== tagRun.current) return;
-      console.warn("Tagging failed", e);
-      setTagStatus({
-        kind: "error",
-        text: "The tagging model could not load or run in this browser. You can still fill in the tags yourself.",
-      });
-    }
-  }
+  const edit = (field: Field, change: (f: FormState) => FormValues) =>
+    setForm((f) => ({ ...f, values: change(f), touched: new Set([...f.touched, field]) }));
 
-  function toggleStyle(s: Style) {
-    setStyles((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
-  }
-
-  const canSave = !!original && !!display && !!type && !!color && !!pattern && styles.length > 0 && !saving;
+  const { values, touched, suggestion } = form;
+  const { category, type, color, pattern, styles } = values;
+  const missing = [
+    !original && "a photo",
+    !category && "a category",
+    !type && "a type",
+    !color && "a color",
+    !pattern && "a pattern",
+    !styles.length && "a style",
+  ].filter(Boolean) as string[];
 
   async function save() {
-    if (!canSave || !original || !display || !type || !color || !pattern) return;
+    if (missing.length || saving || !original || !category || !type || !color || !pattern) return;
     setSaving(true);
     setSaveError(null);
-    const g: Garment = {
-      id: editing?.id ?? newId(),
-      name: name.trim() || `${color} ${type}`,
-      type,
-      category: TYPE_TO_CATEGORY[type],
-      color,
-      pattern,
-      styles: STYLES.filter((s) => styles.includes(s)),
-      original,
-      display,
-      displayEdited,
-      createdAt: editing?.createdAt ?? Date.now(),
-      credit: editing?.credit,
-    };
+    const id = photoId.current;
     try {
-      await onSave(g);
+      const samePhoto = editing?.original === original;
+      const display = showCutout
+        ? cutout!
+        : samePhoto && !editing.displayEdited
+          ? editing.display
+          : await resizeImage(original, 1200, "image/jpeg", 0.88).catch(() => original);
+      const garment: Garment = {
+        id: editing?.id ?? newId(),
+        name: name.trim() || `${color} ${type}`,
+        type,
+        category,
+        color,
+        pattern,
+        styles: STYLES.filter((s) => styles.includes(s)),
+        original,
+        display,
+        displayEdited: showCutout,
+        cutout: cutout ?? undefined,
+        keepOriginal: choseBackground || !samePhoto ? keepOriginal : editing.keepOriginal,
+        photoId: id,
+        createdAt: editing?.createdAt ?? Date.now(),
+        credit: samePhoto ? editing.credit : undefined,
+      };
+      const job = runningCutout.current;
+      await onSave(garment);
+      // Saved before the cutout was ready: add it afterwards, touching nothing else.
+      if (job && id) finishAfterSave(garment.id, id, job, onLateCutout);
     } catch {
-      setSaveError("Could not save to this browser's storage. Check that storage is not full or blocked.");
-    } finally {
+      setSaveError("This couldn't be saved. Your browser's storage may be full or blocked.");
       setSaving(false);
     }
   }
 
-  const suggestion = tagStatus.kind === "done" ? tagStatus.suggestion : null;
-  const badge = (field: string, value: string) =>
-    suggestion && (suggestion as unknown as Record<string, string>)[field] === value ? (
-      <span className="ai-badge" title="Suggested by CLIP">AI</span>
-    ) : null;
+  const suggested = (field: Field) =>
+    suggestion && !touched.has(field) ? <span className="suggested">Suggested</span> : null;
 
   return (
-    <dialog ref={dialogRef} className="dialog" onClose={onClose} aria-labelledby="garment-title">
-      <form method="dialog" className="dialog-inner" onSubmit={(e) => e.preventDefault()}>
+    <dialog ref={dialogRef} tabIndex={-1} className="dialog" onClose={onClose} aria-labelledby="garment-title">
+      <form className="dialog-inner" onSubmit={(e) => e.preventDefault()}>
         <header className="dialog-head">
-          <h2 id="garment-title">{editing ? "Edit garment" : "Add clothing"}</h2>
+          <h2 id="garment-title">{editing ? "Edit item" : "Add an item"}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             ×
           </button>
@@ -168,10 +212,10 @@ export function GarmentDialog({ editing, onClose, onSave }: Props) {
 
         <div className="garment-form">
           <div className="photo-col">
-            <div className="photo-frame">
-              {displayUrl ? (
+            <div className={`photo-frame ${showCutout ? "cutout" : ""}`}>
+              {previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={displayUrl} alt="Garment preview" />
+                <img src={previewUrl} alt={showCutout ? "Item without background" : "Item photo"} />
               ) : (
                 <button type="button" className="photo-empty" onClick={() => fileRef.current?.click()}>
                   <span className="plus">+</span>
@@ -191,91 +235,124 @@ export function GarmentDialog({ editing, onClose, onSave }: Props) {
               }}
             />
             {fileError && <p className="error-text">{fileError}</p>}
-            {original && (
-              <div className="photo-actions">
-                {!editing && (
-                  <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
-                    Change photo
-                  </button>
-                )}
-                <BackgroundRemover
-                  key={photoVersion}
-                  original={original}
-                  displayEdited={displayEdited}
-                  onUseEdited={(blob) => {
-                    setDisplay(blob);
-                    setDisplayEdited(true);
-                  }}
-                  onRestoreOriginal={async () => {
-                    try {
-                      setDisplay(await resizeImage(original, 1200, "image/jpeg", 0.88));
-                    } catch {
-                      setDisplay(original);
-                    }
-                    setDisplayEdited(false);
+
+            <div aria-live="polite" className="job-status">
+              {preparing && (
+                <p className="hint">
+                  <span className="spinner" aria-hidden /> Preparing photo…
+                </p>
+              )}
+              {cutoutJob === "failed" && (
+                <p className="hint">The background couldn&apos;t be removed. Your original photo will be used.</p>
+              )}
+              {tagJob === "working" && (
+                <p className="hint">
+                  <span className="spinner" aria-hidden /> Finding tags…{tagProgress !== null && ` ${tagProgress}%`}
+                </p>
+              )}
+              {tagJob === "working" && tagProgress !== null && (
+                <p className="hint">The first photo takes longer. You can fill in the form and save now.</p>
+              )}
+              {tagJob === "failed" && <p className="hint">Tags couldn&apos;t be suggested. Please choose them yourself.</p>}
+            </div>
+
+            {original && (cutout || preparing) && (
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={keepOriginal}
+                  onChange={(e) => {
+                    setKeepOriginal(e.target.checked);
+                    setChoseBackground(true);
                   }}
                 />
-              </div>
+                <span>Keep original background</span>
+              </label>
             )}
-            {displayEdited && originalUrl && (
-              <p className="hint">
-                Showing the edited photo. The <a href={originalUrl} target="_blank" rel="noreferrer">original photo</a> is kept.
-              </p>
+            {original && (
+              <div className="photo-actions">
+                {editing && !cutout && !preparing && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => {
+                      photoId.current ??= newId();
+                      setKeepOriginal(false);
+                      setChoseBackground(true);
+                      startCutout(original);
+                    }}
+                  >
+                    Remove background
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => fileRef.current?.click()}>
+                  Replace photo
+                </button>
+              </div>
             )}
           </div>
 
           <div className="fields-col">
-            <div className="suggest-box">
-              <button
-                type="button"
-                className="btn btn-accent"
-                onClick={runTagger}
-                disabled={!original || tagStatus.kind === "loading"}
-              >
-                {tagStatus.kind === "loading" ? "Suggesting…" : "Suggest tags"}
-              </button>
-              <div className="suggest-status" aria-live="polite">
-                {!original && <span className="hint">Add a photo first, or fill in the tags by hand.</span>}
-                {original && tagStatus.kind === "idle" && (
-                  <span className="hint">Runs CLIP in your browser. You can also fill the tags by hand.</span>
-                )}
-                {tagStatus.kind === "loading" && (
-                  <span className="hint">
-                    <span className="spinner" aria-hidden /> {tagStatus.text}
-                  </span>
-                )}
-                {tagStatus.kind === "error" && <span className="error-text">{tagStatus.text}</span>}
-                {suggestion && (
-                  <span className="hint">
-                    Suggestions filled in below (marked <span className="ai-badge">AI</span>). Check and edit them, then save.
-                  </span>
-                )}
-              </div>
+            <div className="field-row">
+              <label className="field">
+                <span>Category {suggested("category")}</span>
+                <select
+                  name="category"
+                  value={category}
+                  onChange={(e) => {
+                    const next = e.target.value as Category;
+                    edit("category", (f) => changeCategory(f.values, next, f.suggestion));
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose
+                  </option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {CATEGORY_LABEL[c]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Type {suggested("type")}</span>
+                <select
+                  name="type"
+                  value={type}
+                  onChange={(e) => {
+                    const next = e.target.value as SavedType;
+                    edit("type", (f) => ({
+                      ...f.values,
+                      type: next,
+                      category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType],
+                    }));
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose
+                  </option>
+                  {category
+                    ? typesFor(category, type).map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))
+                    : CATEGORIES.map((c) => (
+                        <optgroup key={c} label={CATEGORY_LABEL[c]}>
+                          {typesFor(c).map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                </select>
+              </label>
             </div>
 
-            <label className="field">
-              <span>
-                Type {badge("type", type)}
-                {type && <em className="muted"> · Category: {TYPE_TO_CATEGORY[type]}</em>}
-              </span>
-              <select value={type} onChange={(e) => setType(e.target.value as GarmentType)} required>
-                <option value="" disabled>
-                  Choose a type
-                </option>
-                {(["Top", "Bottom", "Shoes"] as const).map((cat) => (
-                  <optgroup key={cat} label={cat}>
-                    {TYPES.filter((t) => TYPE_TO_CATEGORY[t] === cat).map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-
             <div className="field">
-              <span>Color {badge("color", color)}</span>
+              <span>Color {suggested("color")}</span>
               <div className="swatches" role="radiogroup" aria-label="Color">
                 {COLORS.map((c) => (
                   <button
@@ -284,8 +361,7 @@ export function GarmentDialog({ editing, onClose, onSave }: Props) {
                     role="radio"
                     aria-checked={color === c}
                     className={`swatch ${color === c ? "on" : ""}`}
-                    onClick={() => setColor(c)}
-                    title={c}
+                    onClick={() => edit("color", (f) => ({ ...f.values, color: c }))}
                   >
                     <i style={{ background: COLOR_SWATCH[c] }} />
                     {c}
@@ -295,33 +371,41 @@ export function GarmentDialog({ editing, onClose, onSave }: Props) {
             </div>
 
             <label className="field">
-              <span>Pattern {badge("pattern", pattern)}</span>
-              <select value={pattern} onChange={(e) => setPattern(e.target.value as Pattern)}>
+              <span>Pattern {suggested("pattern")}</span>
+              <select
+                name="pattern"
+                value={pattern}
+                onChange={(e) => {
+                  const next = e.target.value as Pattern;
+                  edit("pattern", (f) => ({ ...f.values, pattern: next }));
+                }}
+              >
                 <option value="" disabled>
-                  Choose a pattern
+                  Choose
                 </option>
                 {PATTERNS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
+                  <option key={p}>{p}</option>
                 ))}
               </select>
             </label>
 
             <div className="field">
-              <span>Style tags (one or more) {suggestion && styles.includes(suggestion.style) && badge("style", suggestion.style)}</span>
+              <span>Styles, one or more {suggested("styles")}</span>
               <div className="chips">
-                {STYLES.map((s) => (
+                {STYLES.map((s: Style) => (
                   <button
                     key={s}
                     type="button"
                     aria-pressed={styles.includes(s)}
                     className={`chip ${styles.includes(s) ? "on" : ""}`}
-                    onClick={() => toggleStyle(s)}
+                    onClick={() =>
+                      edit("styles", (f) => ({
+                        ...f.values,
+                        styles: f.values.styles.includes(s) ? f.values.styles.filter((x) => x !== s) : [...f.values.styles, s],
+                      }))
+                    }
                   >
-                    {styles.includes(s) ? "✓ " : "+ "}
                     {s}
-                    {suggestion?.style === s && <span className="ai-dot" title="Suggested by CLIP" />}
                   </button>
                 ))}
               </div>
@@ -330,43 +414,28 @@ export function GarmentDialog({ editing, onClose, onSave }: Props) {
             <label className="field">
               <span>Name (optional)</span>
               <input
+                name="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={color && type ? `${color} ${type}` : "e.g. Favorite jeans"}
+                placeholder={color && type ? `${color} ${type}` : "For example, favorite jeans"}
                 maxLength={40}
               />
             </label>
-
-            {suggestion && (
-              <details className="scores">
-                <summary>Model scores</summary>
-                <p className="hint">Each field is ranked only against its own label list ({suggestion.dtype} CLIP).</p>
-                <div className="score-grid">
-                  {(["type", "color", "pattern", "style"] as const).map((f) => (
-                    <div key={f}>
-                      <strong>{f[0].toUpperCase() + f.slice(1)}</strong>
-                      <ol>
-                        {suggestion.ranked[f].slice(0, 3).map((r) => (
-                          <li key={r.label}>
-                            {r.label} <span className="muted">{pct(r.score)}</span>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
           </div>
         </div>
 
         <footer className="dialog-foot">
-          {saveError && <p className="error-text">{saveError}</p>}
+          {saveError && (
+            <p className="error-text" role="alert">
+              {saveError}
+            </p>
+          )}
+          {original && missing.length > 0 && !saveError && <p className="hint foot-note">Still needed: {missing.join(", ")}</p>}
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" onClick={save} disabled={!canSave}>
-            {saving ? "Saving…" : editing ? "Save changes" : "Save to wardrobe"}
+          <button type="button" className="btn btn-primary" onClick={save} disabled={missing.length > 0 || saving}>
+            {saving ? "Saving…" : editing ? "Save changes" : "Save to My Wardrobe"}
           </button>
         </footer>
       </form>

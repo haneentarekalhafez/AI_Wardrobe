@@ -21,14 +21,29 @@ export const maxDuration = 300;
 const SPACE_URL = "https://fashn-ai-fashn-vton-1-5.hf.space";
 const MAX_COMBINED_BYTES = 3 * 1024 * 1024;
 const PROVIDER_TIMEOUT_MS = 240_000;
+// The garment categories the live model supports.
+const CATEGORIES = new Set(["tops", "bottoms", "one-pieces"]);
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 let inFlight = false;
 
 type ErrorKind = "bad_request" | "bad_code" | "not_configured" | "busy" | "quota" | "timeout" | "unavailable" | "provider";
 
-function fail(kind: ErrorKind, message: string, status: number) {
-  return Response.json({ error: kind, message }, { status, headers: { "Cache-Control": "no-store" } });
+const UNAVAILABLE = "Try-on is temporarily unavailable.";
+// Only these messages leave the server. Provider details never do.
+const PUBLIC_MESSAGE: Record<ErrorKind, string> = {
+  bad_request: "Those photos couldn't be used.",
+  bad_code: "That access code isn't correct.",
+  busy: "Another try-on is being created.",
+  not_configured: UNAVAILABLE,
+  quota: UNAVAILABLE,
+  timeout: UNAVAILABLE,
+  unavailable: UNAVAILABLE,
+  provider: UNAVAILABLE,
+};
+
+function fail(kind: ErrorKind, status: number) {
+  return Response.json({ error: kind, message: PUBLIC_MESSAGE[kind] }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 function codeMatches(given: string, expected: string) {
@@ -147,28 +162,30 @@ export async function POST(req: Request) {
   try {
     form = await req.formData();
   } catch {
-    return fail("bad_request", "Expected a multipart form.", 400);
+    return fail("bad_request", 400);
   }
 
   // 1. The demo code is checked before anything touches the provider.
   const expected = process.env.TRY_ON_DEMO_CODE;
-  if (!expected) return fail("not_configured", "Live try-on is not configured on this deployment (TRY_ON_DEMO_CODE is not set).", 503);
+  if (!expected) return fail("not_configured", 503);
   const code = String(form.get("code") ?? "");
-  if (!code || !codeMatches(code, expected)) return fail("bad_code", "That demo code is not correct.", 401);
+  if (!code || !codeMatches(code, expected)) return fail("bad_code", 401);
 
   const token = process.env.HF_TOKEN;
-  if (!token) return fail("not_configured", "Live try-on is not configured on this deployment (HF_TOKEN is not set).", 503);
+  if (!token) return fail("not_configured", 503);
 
   // 2. Validate inputs.
   const person = form.get("person");
   const garment = form.get("garment");
   const photoType = String(form.get("garmentPhotoType") ?? "flat-lay");
-  if (!(person instanceof File) || !(garment instanceof File)) return fail("bad_request", "Both a person photo and a garment photo are required.", 400);
-  if (!ALLOWED.has(person.type) || !ALLOWED.has(garment.type)) return fail("bad_request", "Photos must be JPEG, PNG or WebP.", 400);
-  if (person.size + garment.size >= MAX_COMBINED_BYTES) return fail("bad_request", "The two photos must be under 3 MB combined.", 413);
-  if (photoType !== "flat-lay" && photoType !== "model") return fail("bad_request", "Unknown garment photo type.", 400);
+  if (!(person instanceof File) || !(garment instanceof File)) return fail("bad_request", 400);
+  if (!ALLOWED.has(person.type) || !ALLOWED.has(garment.type)) return fail("bad_request", 400);
+  if (person.size + garment.size >= MAX_COMBINED_BYTES) return fail("bad_request", 413);
+  const category = String(form.get("category") ?? "tops");
+  if (!CATEGORIES.has(category)) return fail("bad_request", 400);
+  if (photoType !== "flat-lay" && photoType !== "model") return fail("bad_request", 400);
 
-  if (inFlight) return fail("busy", "A try-on is already running. Wait for it to finish.", 409);
+  if (inFlight) return fail("busy", 409);
   inFlight = true;
 
   const controller = new AbortController();
@@ -185,7 +202,7 @@ export async function POST(req: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          data: [personData, garmentData, "tops", photoType, 50, 1.5, 42, true],
+          data: [personData, garmentData, category, photoType, 50, 1.5, 42, true],
         }),
       },
       token,
@@ -210,17 +227,17 @@ export async function POST(req: Request) {
     const mime = img.headers.get("content-type")?.split(";")[0] || "image/webp";
 
     return Response.json(
-      { image: `data:${mime};base64,${bytes.toString("base64")}`, provider: "fashn-ai/fashn-vton-1.5" },
+      { image: `data:${mime};base64,${bytes.toString("base64")}` },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {
     if (e instanceof ProviderError) {
       // Log only the error category, never the request or the images.
       console.warn(`[try-on] provider error: ${e.kind} (${e.status})`);
-      return fail(e.kind, e.message, e.status);
+      return fail(e.kind, e.status);
     }
     console.warn("[try-on] unexpected failure");
-    return fail("provider", "The try-on failed unexpectedly.", 500);
+    return fail("provider", 500);
   } finally {
     clearTimeout(timer);
     inFlight = false;

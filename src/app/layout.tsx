@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Wardrobe AI",
-  description: "A browser wardrobe with CLIP auto-tagging and Uniform Cost Search outfit suggestions.",
+  description: "Keep your clothes in one place, get outfit suggestions and try items on.",
 };
 
 export const viewport: Viewport = {
