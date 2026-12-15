@@ -3,7 +3,7 @@ export const ACCEPT_ATTR = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/web
 
 export function checkImageFile(file: File): string | null {
   if (!ACCEPTED_TYPES.includes(file.type)) {
-    return `"${file.name}" is not a JPEG, PNG or WebP image.`;
+    return "Choose a JPEG, PNG or WebP photo.";
   }
   if (file.size > 25 * 1024 * 1024) return "That image is larger than 25 MB.";
   return null;

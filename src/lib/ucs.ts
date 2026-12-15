@@ -241,7 +241,7 @@ const FOR_OCCASION: Record<Occasion, string> = {
   Workout: "a workout",
 };
 
-/** One short explanation for the user, built only from the actual score breakdown. */
+/** One natural sentence for the user, built only from the actual score breakdown. */
 export function summarize({ breakdown }: Look, { occasion, style, weather }: Preferences): string {
   const names = (steps: StepBreakdown[]) => list(steps.map((s) => s.garment.name));
   const offOccasion = breakdown.filter((s) => s.occasionCost > 0);
@@ -254,21 +254,19 @@ export function summarize({ breakdown }: Look, { occasion, style, weather }: Pre
   const good: string[] = [];
   if (occasion && !offOccasion.length) good.push(`suits ${FOR_OCCASION[occasion]}`);
   if (style && !offStyle.length) good.push(`matches your ${style.toLowerCase()} style`);
-  if (weather && !offWeather.length) good.push(`has nothing unsuited to ${weather.toLowerCase()} weather`);
+  if (weather && !offWeather.length) good.push(`should work in ${weather.toLowerCase()} weather`);
   if (!clashes.length) good.push("has colors that work together");
 
   const off: string[] = [];
   if (offOccasion.length) off.push(`${names(offOccasion)} may not suit ${FOR_OCCASION[occasion!]}`);
-  if (offStyle.length) off.push(`no ${style!.toLowerCase()} tag on ${names(offStyle)}`);
+  if (offStyle.length) off.push(`${names(offStyle)} may not feel ${style!.toLowerCase()}`);
   if (offWeather.length) off.push(`${names(offWeather)} may not suit ${weather!.toLowerCase()} weather`);
-  if (clashes.length) off.push(`it pairs ${list([...new Set(clashes)])}`);
-  const out: string[] = [];
-  if (good.length) out.push(`This look ${list(good)}.`);
-  if (off.length) out.push(`${off.length > 1 ? "Compromises" : "One compromise"}: ${off.join("; ")}.`);
-  return out.join(" ");
+  if (clashes.length) off.push(`${list([...new Set(clashes)])} is a bold mix`);
+  const start = good.length ? `This look ${list(good)}` : "This is the closest match in your wardrobe";
+  return `${start}${off.length ? `, though ${off.join(", and ")}` : ""}.`;
 }
 
-/** The full cost breakdown, line by line, for the "How this look was chosen" section. */
+/** The full cost breakdown, line by line, for the course demo (npm run ucs-demo). */
 export function explain({ breakdown }: Look, { occasion, style, weather }: Preferences): string[] {
   const lines: string[] = [];
   for (const step of breakdown) {

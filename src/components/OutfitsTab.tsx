@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import type { Garment } from "@/lib/db";
+import { useEffect, useRef, useState } from "react";
+import { newId } from "@/lib/db";
 import { CATEGORY_LABEL, OCCASIONS, SLOT_LABEL, STYLES, WEATHERS, slotOf, typeGroup, typePlural, type Slot } from "@/lib/labels";
+import type { Garment, OutfitState, SavedLook, WardrobeStore } from "@/lib/store";
 import {
   bestSwaps,
-  explain,
   summarize,
   uniformCostSearch,
   type OutfitType,
@@ -14,10 +14,15 @@ import {
   type SearchOptions,
   type SearchResult,
 } from "@/lib/ucs";
+import { GarmentThumb } from "./GarmentThumb";
 import { SwipeRow, type RowFilter } from "./SwipeRow";
 
 interface Props {
   garments: Garment[];
+  store: WardrobeStore;
+  /** What was saved last time. Read once, when the screen is first shown. */
+  initial: OutfitState | null;
+  initialLooks: SavedLook[];
   onAdd: () => void;
   onStyleMe: (outfit: Garment[]) => void;
 }
@@ -37,9 +42,6 @@ const OUTFIT_TYPES = [
   ["one-piece", "One-piece"],
 ] as const;
 
-// A large wardrobe can produce thousands of steps; the table shows the first ones and every look.
-const MAX_ROWS = 150;
-
 const toSearch = (garments: Garment[]): SearchGarment[] =>
   garments.map(({ id, name, category, color, styles, formality, weather }) => ({ id, name, category, color, styles, formality, weather }));
 
@@ -52,15 +54,72 @@ interface Run {
 
 type PerSlot<T> = Partial<Record<Slot, T>>;
 
-export function OutfitsTab({ garments, onAdd, onStyleMe }: Props) {
-  const [prefs, setPrefs] = useState<Preferences>({ occasion: null, style: null, weather: null });
-  const [outfitType, setOutfitType] = useState<OutfitType>("separates");
-  const [shown, setShown] = useState<PerSlot<boolean>>({});
-  const [picked, setPicked] = useState<PerSlot<string>>({});
+const newLook = (outfitType: OutfitType, pieces: SavedLook["pieces"]): SavedLook => ({ id: newId(), outfitType, pieces, createdAt: Date.now() });
+
+const signatureOf = ({ occasion, style, weather }: Preferences, garments: Garment[]) =>
+  JSON.stringify([occasion, style, weather, toSearch(garments)]);
+
+/** Alternatives for each piece of a look, with the chosen piece between its two closest ones. */
+function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOptions) {
+  const all = toSearch(garments);
+  const best: PerSlot<string[]> = {};
+  outfit.forEach((g, at) => {
+    const [first, second, ...rest] = bestSwaps(outfit, at, all, options).map((x) => x.id);
+    best[g.category as Slot] = [second, g.id, first, ...rest].filter((id) => id !== undefined);
+  });
+  return best;
+}
+
+/** Runs the suggestion again that was being browsed when the outfit was saved. */
+function restoreRun(initial: OutfitState | null, garments: Garment[]) {
+  if (!initial?.suggestion) return null;
+  const { options, index } = initial.suggestion;
+  const result = uniformCostSearch(toSearch(garments), options);
+  if (!result.ok || !result.looks[index]) return null;
+  const run: Run = { options, result, signature: signatureOf(options, garments) };
+  return { run, index, best: bestFor(result.looks[index].outfit, garments, options) };
+}
+
+export function OutfitsTab({ garments, store, initial, initialLooks, onAdd, onStyleMe }: Props) {
+  const [restored] = useState(() => restoreRun(initial, garments));
+  const [prefs, setPrefs] = useState<Preferences>(initial?.prefs ?? { occasion: null, style: null, weather: null });
+  const [outfitType, setOutfitType] = useState<OutfitType>(initial?.outfitType ?? "separates");
+  const [shown, setShown] = useState<PerSlot<boolean>>(initial?.shown ?? {});
+  const [picked, setPicked] = useState<PerSlot<string>>(initial?.picked ?? {});
   const [filters, setFilters] = useState<PerSlot<string>>({});
-  const [best, setBest] = useState<PerSlot<string[]>>({});
-  const [run, setRun] = useState<Run | null>(null);
-  const [lookIndex, setLookIndex] = useState(0);
+  const [best, setBest] = useState<PerSlot<string[]>>(restored?.best ?? {});
+  const [run, setRun] = useState<Run | null>(restored?.run ?? null);
+  const [lookIndex, setLookIndex] = useState(restored?.index ?? 0);
+  const [savedLooks, setSavedLooks] = useState(initialLooks);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Keeps the outfit and preferences, so they can be continued later or on another device.
+  const progress = JSON.stringify({
+    prefs,
+    outfitType,
+    shown,
+    picked,
+    suggestion: run?.result.ok ? { options: run.options, index: lookIndex } : null,
+  } satisfies OutfitState);
+  const stored = useRef(progress);
+  useEffect(() => {
+    if (progress === stored.current) return;
+    const save = () => {
+      if (progress === stored.current) return;
+      stored.current = progress;
+      store.saveOutfit(JSON.parse(progress) as OutfitState).catch(() => {
+        // Not stored after all: the next change or tab switch tries again.
+        if (stored.current === progress) stored.current = "";
+      });
+    };
+    const onHide = () => document.hidden && save();
+    const timer = setTimeout(save, 600);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [progress, store]);
 
   const inSlot = (slot: Slot) => garments.filter((g) => slotOf(g) === slot);
   const pieceIn = (slot: Slot) => {
@@ -68,33 +127,28 @@ export function OutfitsTab({ garments, onAdd, onStyleMe }: Props) {
     return items.find((g) => g.id === picked[slot]) ?? items[0];
   };
   const rows: Slot[] = [...(outfitType === "one-piece" ? (["One-piece"] as const) : (["Top", "Bottom"] as const)), "Shoes"];
-  if (shown.Outerwear) rows.unshift("Outerwear");
-  const side = (["Bag", "Extra"] as const).filter((s) => shown[s]);
-  const pieces = [...rows, ...side].map(pieceIn).filter((g): g is Garment => !!g);
+  const side = (["Extra", "Bag"] as const).filter((s) => shown[s]);
+  const coat = shown.Outerwear ? (["Outerwear"] as const) : [];
+  const worn: Slot[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
+  const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
 
-  const signature = JSON.stringify([prefs, toSearch(garments)]);
+  const signature = signatureOf(prefs, garments);
   const looks = run?.result.ok ? run.result.looks : [];
   const look = looks[lookIndex];
-  const coreIds = rows.map((s) => pieceIn(s)?.id);
+  const coreIds = [...rows, ...coat].map((s) => pieceIn(s)?.id);
   const customized = !!look && (coreIds.length !== look.outfit.length || look.outfit.some((g) => !coreIds.includes(g.id)));
 
   function showLook(result: SearchResult, options: SearchOptions, i: number) {
     if (!result.ok) return;
     const { outfit } = result.looks[i];
-    const all = toSearch(garments);
     const nextPicked: PerSlot<string> = {};
-    const nextBest: PerSlot<string[]> = {};
     const nextFilters: PerSlot<string> = {};
-    outfit.forEach((g, at) => {
-      const slot = g.category as Slot;
-      const [first, second, ...rest] = bestSwaps(outfit, at, all, options).map((x) => x.id);
-      nextPicked[slot] = g.id;
-      // The chosen piece sits between its two closest alternatives.
-      nextBest[slot] = [second, g.id, first, ...rest].filter((id) => id !== undefined);
-      nextFilters[slot] = "best";
-    });
+    for (const g of outfit) {
+      nextPicked[g.category as Slot] = g.id;
+      nextFilters[g.category as Slot] = "best";
+    }
     setPicked((p) => ({ ...p, ...nextPicked }));
-    setBest(nextBest);
+    setBest(bestFor(outfit, garments, options));
     setFilters((f) => ({ ...f, ...nextFilters }));
     setOutfitType(options.outfitType);
     setShown((s) => ({ ...s, Outerwear: options.outerwear }));
@@ -107,6 +161,44 @@ export function OutfitsTab({ garments, onAdd, onStyleMe }: Props) {
     setRun({ options, result, signature });
     showLook(result, options, 0);
   }
+
+  async function saveLook() {
+    const chosen = Object.fromEntries(worn.map((s) => [s, pieceIn(s)!.id])) as SavedLook["pieces"];
+    const look = newLook(outfitType, chosen);
+    setSaveError(null);
+    try {
+      await store.putLook(look);
+      setSavedLooks((all) => [...all, look]);
+    } catch {
+      setSaveError("This look couldn't be saved. Check your connection and try again.");
+    }
+  }
+
+  async function deleteLook(id: string) {
+    setSaveError(null);
+    try {
+      await store.deleteLook(id);
+      setSavedLooks((all) => all.filter((l) => l.id !== id));
+    } catch {
+      setSaveError("This look couldn't be removed. Check your connection and try again.");
+    }
+  }
+
+  function openLook({ outfitType: type, pieces: chosen }: SavedLook) {
+    setOutfitType(type);
+    setPicked((p) => ({ ...p, ...chosen }));
+    setShown({ Outerwear: !!chosen.Outerwear, Bag: !!chosen.Bag, Extra: !!chosen.Extra });
+    setFilters({});
+    setBest({});
+    setRun(null);
+  }
+
+  // Deleted garments simply drop out of a saved look.
+  const lookPieces = (l: SavedLook) =>
+    Object.values(l.pieces).flatMap((id) => garments.find((g) => g.id === id) ?? []);
+  const current = JSON.stringify(pieces.map((g) => g.id).sort());
+  const visibleLooks = savedLooks.map((l) => ({ look: l, items: lookPieces(l) })).filter((x) => x.items.length);
+  const isSaved = visibleLooks.some((x) => JSON.stringify(x.items.map((g) => g.id).sort()) === current);
 
   function itemsFor(slot: Slot, filter: string): Garment[] {
     const items = inSlot(slot);
@@ -235,8 +327,10 @@ export function OutfitsTab({ garments, onAdd, onStyleMe }: Props) {
           </div>
         </div>
 
-        <div className={`canvas-body ${side.length ? "with-side" : ""}`}>
+        {/* The outfit stands on the center line. A layer goes left, behind the top, and extras go right. */}
+        <div className={`canvas-body ${coat.length ? "with-coat" : ""} ${side.length ? "with-side" : ""}`}>
           <div className="rows">{rows.map((s) => row(s))}</div>
+          {coat.map((s) => row(s, true))}
           {side.length > 0 && <div className="side">{side.map((s) => row(s, true))}</div>}
         </div>
 
@@ -272,59 +366,38 @@ export function OutfitsTab({ garments, onAdd, onStyleMe }: Props) {
           </p>
         )}
         {pieces.length > 0 && (
-          <button type="button" className={`btn wide style-me ${look ? "btn-accent" : "btn-primary"}`} onClick={() => onStyleMe(pieces)}>
-            Style Me
-          </button>
+          <div className="look-actions">
+            <button type="button" className={`btn style-me ${look ? "btn-accent" : "btn-primary"}`} onClick={() => onStyleMe(pieces)}>
+              Style Me
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={saveLook} disabled={isSaved}>
+              {isSaved ? "Saved" : "Save look"}
+            </button>
+          </div>
         )}
-
-        {look && run?.result.ok && (
-          <details className="trace">
-            <summary>How this look was chosen</summary>
-            <p className="hint">
-              {customized && `This explains the original look ${lookIndex + 1}, before your changes. `}
-              Uniform Cost Search adds one piece at a time and always continues with the cheapest partial outfit, so complete outfits are
-              reached in order of total cost. Look {lookIndex + 1} costs <strong className="look-cost">{look.totalCost}</strong>.
-            </p>
-            <ul className="explain">
-              {explain(look, run.options).map((line, i) => (
-                <li key={i} className={line.startsWith("  ") ? "sub" : ""}>
-                  {line.trim()}
+        {saveError && (
+          <p className="error-text" role="alert">
+            {saveError}
+          </p>
+        )}
+        {visibleLooks.length > 0 && (
+          <div className="saved-looks">
+            <h3>Saved looks</h3>
+            <ul>
+              {visibleLooks.map(({ look: l, items }) => (
+                <li key={l.id}>
+                  <button type="button" className="saved-look" onClick={() => openLook(l)} aria-label={`Wear ${items.map((g) => g.name).join(", ")}`}>
+                    {items.slice(0, 4).map((g) => (
+                      <GarmentThumb key={g.id} garment={g} />
+                    ))}
+                  </button>
+                  <button type="button" className="saved-remove" onClick={() => deleteLook(l.id)} aria-label="Remove saved look">
+                    ×
+                  </button>
                 </li>
               ))}
             </ul>
-            <p className="hint">
-              {run.result.trace.length} states left the priority queue and {run.result.generated} were created. Equal costs leave in the
-              order they were added.
-              {run.result.trace.length > MAX_ROWS && ` The table shows the first ${MAX_ROWS} steps and every look.`}
-            </p>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Step</th>
-                    <th>Partial outfit</th>
-                    <th>Cost</th>
-                    <th>Queue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {run.result.trace
-                    .filter((t) => t.order <= MAX_ROWS || t.look)
-                    .map((t) => (
-                      <tr key={t.order} className={t.look === lookIndex + 1 ? "goal" : ""}>
-                        <td>{t.order}</td>
-                        <td>
-                          {t.pieces.length ? t.pieces.join(" → ") : <em>Start (empty)</em>}
-                          {t.look > 0 && <strong> ✓ Look {t.look}</strong>}
-                        </td>
-                        <td>{t.cost}</td>
-                        <td>{t.frontierSize}</td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
+          </div>
         )}
       </section>
     </div>

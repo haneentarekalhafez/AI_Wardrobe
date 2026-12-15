@@ -1,6 +1,6 @@
 "use client";
 
-import type { Garment } from "@/lib/db";
+import type { Garment } from "@/lib/store";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
 export function GarmentThumb({ garment, className = "" }: { garment: Garment; className?: string }) {

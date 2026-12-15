@@ -1,8 +1,8 @@
 // Background removal for garment photos, run in a Web Worker.
 
-import { attachCutout } from "./db";
 import { resizeImage, trimTransparent } from "./images";
 import { runModel, savesMemory } from "./modelQueue";
+import type { WardrobeStore } from "./store";
 
 let worker: Worker | null = null;
 let nextId = 0;
@@ -57,10 +57,16 @@ export function unfinishedCutout(photoId: string | undefined) {
 }
 
 /** Adds the cutout to a garment that was saved before its cutout was ready. */
-export function finishAfterSave(garmentId: string, photoId: string, job: Promise<Blob>, onAttached: () => void) {
+export function finishAfterSave(
+  store: WardrobeStore,
+  garmentId: string,
+  photoId: string,
+  job: Promise<Blob>,
+  onAttached: () => void,
+) {
   unfinished.set(photoId, job);
   job
-    .then((cutout) => attachCutout(garmentId, photoId, cutout))
+    .then((cutout) => store.attachCutout(garmentId, photoId, cutout))
     .then((applied) => applied && onAttached())
     .catch(() => {}) // the original photo is already saved
     .finally(() => unfinished.delete(photoId));

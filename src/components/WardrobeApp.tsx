@@ -1,58 +1,38 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { deleteGarment, listGarments, putGarment, resetWardrobe, seedOnce, type Garment } from "@/lib/db";
-import { PHOTO_CREDITS } from "@/lib/seed";
-import { tryOnPick } from "@/lib/tryon";
-import { GarmentDialog } from "./GarmentDialog";
-import { OutfitsTab } from "./OutfitsTab";
-import { TryOnTab } from "./TryOnTab";
-import { WardrobeTab } from "./WardrobeTab";
+import { useEffect, useMemo, useState } from "react";
+import { cloudStore } from "@/lib/cloud";
+import { deviceStore } from "@/lib/db";
+import { supabase } from "@/lib/supabase";
+import { useAccount } from "@/lib/useAccount";
+import { AccountDialog } from "./AccountDialog";
+import { Workspace } from "./Workspace";
 
 const TABS = [
   { id: "wardrobe", label: "My Wardrobe" },
   { id: "outfit", label: "Outfits" },
   { id: "tryon", label: "Virtual Try-On" },
 ] as const;
-type TabId = (typeof TABS)[number]["id"];
+export type TabId = (typeof TABS)[number]["id"];
 
 export function WardrobeApp() {
+  const account = useAccount();
   const [tab, setTab] = useState<TabId>("wardrobe");
-  const [garments, setGarments] = useState<Garment[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ editing: Garment | null } | null>(null);
-  const [tryOn, setTryOn] = useState<{ id: string | null; fromOutfit: "picked" | "unsupported" | null }>({ id: null, fromOutfit: null });
+  const [accountDialog, setAccountDialog] = useState<{ notice?: string } | null>(null);
 
-  const refresh = useCallback(async () => {
-    setGarments(await listGarments());
-  }, []);
+  const cloud = useMemo(() => (supabase && account ? cloudStore(supabase, account.id) : null), [account]);
 
   useEffect(() => {
-    (async () => {
-      try {
-        await seedOnce();
-        await refresh();
-      } catch {
-        setLoadError("Your wardrobe can't be opened because this browser is blocking storage. Private windows sometimes do this.");
-        setGarments([]);
-      }
-    })();
-  }, [refresh]);
+    // A confirmation link that no longer works comes back with the reason in the address.
+    if (!window.location.hash.includes("error_code=")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once, after hydration
+    setAccountDialog({ notice: "That link has expired or was already used. Sign in, or create the account again." });
+  }, []);
 
   function go(next: TabId) {
     setTab(next);
     window.scrollTo(0, 0);
-  }
-
-  function addItem() {
-    go("wardrobe");
-    setDialog({ editing: null });
-  }
-
-  async function remove(g: Garment) {
-    if (!window.confirm(`Delete "${g.name}" from your wardrobe?`)) return;
-    await deleteGarment(g.id);
-    await refresh();
   }
 
   return (
@@ -72,94 +52,31 @@ export function WardrobeApp() {
             </button>
           ))}
         </nav>
+        {supabase && account !== undefined && (
+          <button type="button" className="account-btn" onClick={() => setAccountDialog({})}>
+            {account ? "Account" : "Sign in"}
+          </button>
+        )}
       </header>
 
-      {/* Every screen stays mounted, so selections and results survive tab changes. */}
-      <main>
-        <section hidden={tab !== "wardrobe"} aria-label="My Wardrobe">
-          <WardrobeTab garments={garments} loadError={loadError} onEdit={(g) => setDialog({ editing: g })} onDelete={remove} />
-          <footer className="site-footer">
-            <details>
-              <summary>Photo credits</summary>
-              <ul className="credits">
-                {PHOTO_CREDITS.map(({ name, credit }) => (
-                  <li key={name}>
-                    {name}: “
-                    <a href={credit.source} target="_blank" rel="noreferrer">
-                      {credit.title}
-                    </a>
-                    ” by {credit.author},{" "}
-                    <a href={credit.licenseUrl} target="_blank" rel="noreferrer">
-                      {credit.license}
-                    </a>
-                    . Resized, background removed.
-                  </li>
-                ))}
-              </ul>
-              <p>
-                Background removal by{" "}
-                <a href="https://github.com/imgly/background-removal-js" target="_blank" rel="noreferrer">
-                  IMG.LY
-                </a>{" "}
-                (AGPL-3.0).{" "}
-                <a href="https://github.com/haneentarekalhafez/AI_Wardrobe" target="_blank" rel="noreferrer">
-                  App source code
-                </a>
-              </p>
-            </details>
-            <button
-              type="button"
-              className="link-btn"
-              onClick={async () => {
-                if (!window.confirm("Remove all your items and bring back the demo wardrobe?")) return;
-                await resetWardrobe();
-                await refresh();
-              }}
-            >
-              Reset to demo wardrobe
-            </button>
-          </footer>
-        </section>
-        <section hidden={tab !== "outfit"} aria-label="Outfits">
-          <OutfitsTab
-            garments={garments ?? []}
-            onAdd={addItem}
-            onStyleMe={(outfit) => {
-              const pick = tryOnPick(outfit);
-              setTryOn({ id: pick?.id ?? null, fromOutfit: pick ? "picked" : "unsupported" });
-              go("tryon");
-            }}
-          />
-        </section>
-        <section hidden={tab !== "tryon"} aria-label="Virtual Try-On">
-          <TryOnTab
-            garments={garments ?? []}
-            selectedId={tryOn.id}
-            onSelect={(id) => setTryOn({ id, fromOutfit: null })}
-            fromOutfit={tryOn.fromOutfit}
-            onShowOutfit={() => go("outfit")}
-          />
-        </section>
-      </main>
-
-      <div className="add-bar">
-        <button type="button" className="btn btn-primary" onClick={addItem}>
-          + Add Item
-        </button>
-      </div>
-
-      {dialog && (
-        <GarmentDialog
-          key={dialog.editing?.id ?? "new"}
-          editing={dialog.editing}
-          onClose={() => setDialog(null)}
-          onSave={async (g) => {
-            await putGarment(g);
-            await refresh();
-            setDialog(null);
-          }}
-          onLateCutout={refresh}
+      {account === undefined ? (
+        <main>
+          <p className="muted">Loading your wardrobe…</p>
+        </main>
+      ) : (
+        // A fresh workspace per owner, so nothing from one account is left on screen for the next.
+        <Workspace
+          key={account?.id ?? "device"}
+          store={cloud ?? deviceStore}
+          cloud={cloud}
+          tab={tab}
+          go={go}
+          onSignIn={() => setAccountDialog({})}
         />
+      )}
+
+      {accountDialog && (
+        <AccountDialog account={account ?? null} notice={accountDialog.notice} onClose={() => setAccountDialog(null)} />
       )}
     </>
   );

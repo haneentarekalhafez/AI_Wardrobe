@@ -1,36 +1,10 @@
-// IndexedDB storage for the wardrobe. Only confirmed garments are stored here.
+// The wardrobe kept in this browser (IndexedDB), used while nobody is signed in.
+// Only confirmed garments are stored here.
 // Personal try-on photos and generated results are never written to storage.
 
-import type { Category, Color, Formality, Pattern, SavedType, Style, Weather } from "./labels";
-import { LEGACY_CUTOUTS, SEED_GARMENTS, type Credit } from "./seed";
+import { LEGACY_CUTOUTS, SEED_GARMENTS } from "./seed";
 import { trimTransparent } from "./images";
-
-export interface Garment {
-  id: string;
-  name: string;
-  type: SavedType;
-  category: Category;
-  color: Color;
-  pattern: Pattern;
-  styles: Style[];
-  /** Undefined when unspecified, which includes everything saved before these fields existed. */
-  formality?: Formality;
-  weather?: Weather[];
-  /** The photo exactly as uploaded (or the bundled demo photo). Never overwritten. */
-  original: Blob;
-  /** The photo shown in the app: the original, or an edited version such as background removed. */
-  display: Blob;
-  /** True when `display` is the cutout. */
-  displayEdited: boolean;
-  /** Photo with the background removed, kept so the user can switch either way later. */
-  cutout?: Blob;
-  /** The user's "Keep original background" choice. Undefined on items saved before it existed. */
-  keepOriginal?: boolean;
-  /** Identifies the uploaded photo, so a late cutout is never attached to a different one. */
-  photoId?: string;
-  createdAt: number;
-  credit?: Credit;
-}
+import type { Garment, OutfitState, SavedLook, WardrobeStore } from "./store";
 
 const DB_NAME = "ai-wardrobe";
 const DB_VERSION = 1;
@@ -38,6 +12,9 @@ const GARMENTS = "garments";
 const META = "meta";
 const SEEDED_KEY = "seeded-v1";
 const LEGACY_CUTOUTS_KEY = "legacy-cutouts-v1";
+const LOOKS_KEY = "looks";
+const OUTFIT_KEY = "outfit";
+const importedKey = (userId: string) => `imported:${userId}`;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -73,7 +50,7 @@ function request<T>(req: IDBRequest<T>) {
   });
 }
 
-export async function listGarments(): Promise<Garment[]> {
+async function listGarments(): Promise<Garment[]> {
   const db = await openDb();
   const all = await request(db.transaction(GARMENTS).objectStore(GARMENTS).getAll() as IDBRequest<Garment[]>);
   for (const g of all) {
@@ -83,14 +60,14 @@ export async function listGarments(): Promise<Garment[]> {
   return all.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
 }
 
-export async function putGarment(g: Garment) {
+async function putGarment(g: Garment) {
   const db = await openDb();
   const tx = db.transaction(GARMENTS, "readwrite");
   tx.objectStore(GARMENTS).put(g);
   await done(tx);
 }
 
-export async function deleteGarment(id: string) {
+async function deleteGarment(id: string) {
   const db = await openDb();
   const tx = db.transaction(GARMENTS, "readwrite");
   tx.objectStore(GARMENTS).delete(id);
@@ -102,7 +79,7 @@ export async function deleteGarment(id: string) {
  * inside the transaction and changes only the photo fields, so confirmed tags and
  * a "keep original background" choice always win. Returns false if it no longer applies.
  */
-export async function attachCutout(id: string, photoId: string, cutout: Blob): Promise<boolean> {
+async function attachCutout(id: string, photoId: string, cutout: Blob): Promise<boolean> {
   const db = await openDb();
   const tx = db.transaction(GARMENTS, "readwrite");
   const store = tx.objectStore(GARMENTS);
@@ -137,14 +114,14 @@ async function addLegacyCutouts(db: IDBDatabase) {
   const meta = await request(db.transaction(META).objectStore(META).get(LEGACY_CUTOUTS_KEY));
   if (meta) return;
   const saved = await request(db.transaction(GARMENTS).objectStore(GARMENTS).getAll() as IDBRequest<Garment[]>);
-  const todo = saved.filter((g) => g.original.size === LEGACY_CUTOUTS[g.id]?.photoBytes && !g.cutout && !g.displayEdited);
+  const todo = saved.filter((g) => g.original && g.original.size === LEGACY_CUTOUTS[g.id]?.photoBytes && !g.cutout && !g.displayEdited);
   const blobs = new Map(
     await Promise.all([
       ...todo.map(async (g) => [g.id, await fetchImage(LEGACY_CUTOUTS[g.id].cutout)] as const),
       // Cutouts the user made earlier have wide transparent margins: crop them for the preview.
       ...saved
         .filter((g) => g.displayEdited && !g.cutout)
-        .map(async (g) => [g.id, await trimTransparent(g.display).catch(() => g.display)] as const),
+        .map(async (g) => [g.id, await trimTransparent(g.display!).catch(() => g.display!)] as const),
     ]),
   );
   const tx = db.transaction([GARMENTS, META], "readwrite");
@@ -213,15 +190,49 @@ export async function seedOnce(): Promise<void> {
   await done(tx);
 }
 
-/** Clears everything and re-seeds (used by the "Reset demo" link). */
+/** Clears everything and re-seeds (used by "Reset to demo wardrobe"). */
 export async function resetWardrobe() {
   const db = await openDb();
   const tx = db.transaction([GARMENTS, META], "readwrite");
   tx.objectStore(GARMENTS).clear();
-  tx.objectStore(META).delete(SEEDED_KEY);
+  for (const key of [SEEDED_KEY, LOOKS_KEY, OUTFIT_KEY]) tx.objectStore(META).delete(key);
   await done(tx);
   await seedOnce();
 }
+
+async function readMeta<T>(key: string): Promise<T | undefined> {
+  const db = await openDb();
+  return request(db.transaction(META).objectStore(META).get(key) as IDBRequest<T | undefined>);
+}
+
+/** Changes one saved value inside a single transaction, so two tabs never overwrite each other. */
+async function updateMeta<T>(key: string, change: (value: T | undefined) => T) {
+  const db = await openDb();
+  const tx = db.transaction(META, "readwrite");
+  const store = tx.objectStore(META);
+  const req = store.get(key) as IDBRequest<T | undefined>;
+  req.onsuccess = () => store.put(change(req.result), key);
+  await done(tx);
+}
+
+export const deviceStore: WardrobeStore = {
+  key: "device",
+  listGarments: () => listGarments(),
+  putGarment: (g) => putGarment(g),
+  deleteGarment: (g) => deleteGarment(g.id),
+  attachCutout,
+  loadOriginal: async (g) => g.original!,
+  listLooks: async () => (await readMeta<SavedLook[]>(LOOKS_KEY)) ?? [],
+  putLook: (look) => updateMeta<SavedLook[]>(LOOKS_KEY, (all = []) => [...all.filter((l) => l.id !== look.id), look]),
+  deleteLook: (id) => updateMeta<SavedLook[]>(LOOKS_KEY, (all = []) => all.filter((l) => l.id !== id)),
+  loadOutfit: async () => (await readMeta<OutfitState>(OUTFIT_KEY)) ?? null,
+  saveOutfit: (state) => updateMeta<OutfitState>(OUTFIT_KEY, () => state),
+};
+
+/** Ids already imported into this account from this browser, so nothing is imported twice. */
+export const importedIds = async (userId: string) => new Set(await readMeta<string[]>(importedKey(userId)));
+export const markImported = (userId: string, id: string) =>
+  updateMeta<string[]>(importedKey(userId), (ids = []) => [...new Set([...ids, id])]);
 
 export function newId() {
   return `g-${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;

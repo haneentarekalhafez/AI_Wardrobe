@@ -1,0 +1,93 @@
+// What the app needs from a place that keeps a wardrobe. Two places implement it:
+// this browser (db.ts) and the signed-in account (cloud.ts).
+
+import type { Category, Color, Formality, Pattern, SavedType, Slot, Style, Weather } from "./labels.ts";
+import type { Credit } from "./seed.ts";
+import type { OutfitType, Preferences, SearchOptions } from "./ucs.ts";
+
+export interface Garment {
+  id: string;
+  name: string;
+  type: SavedType;
+  category: Category;
+  color: Color;
+  pattern: Pattern;
+  styles: Style[];
+  /** Undefined when unspecified, which includes everything saved before these fields existed. */
+  formality?: Formality;
+  weather?: Weather[];
+  /**
+   * The photo exactly as uploaded (or the bundled demo photo). Never overwritten.
+   * Undefined for an account's item until the store's loadOriginal fetches it.
+   */
+  original?: Blob;
+  /** The photo shown in the app: the original or the cutout. Undefined while it is still loading. */
+  display?: Blob;
+  /** True when `display` is the cutout. */
+  displayEdited: boolean;
+  /** Photo with the background removed, kept so the user can switch either way later. */
+  cutout?: Blob;
+  /** The user's "Keep original background" choice. Undefined on items saved before it existed. */
+  keepOriginal?: boolean;
+  /** Identifies the uploaded photo, so a late cutout is never attached to a different one. */
+  photoId?: string;
+  createdAt: number;
+  credit?: Credit;
+  /** Where an account's photos are stored. Not set on this device's items. */
+  paths?: { original: string; display?: string; cutout?: string };
+}
+
+export interface SavedLook {
+  id: string;
+  outfitType: OutfitType;
+  pieces: Partial<Record<Slot, string>>;
+  createdAt: number;
+}
+
+/** The outfit being built, so it can be continued later or on another device. */
+export interface OutfitState {
+  prefs: Preferences;
+  outfitType: OutfitType;
+  shown: Partial<Record<Slot, boolean>>;
+  picked: Partial<Record<Slot, string>>;
+  /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
+  suggestion: { options: SearchOptions; index: number } | null;
+}
+
+export interface WardrobeStore {
+  /** Identifies whose wardrobe this is. */
+  key: string;
+  /** Calls `onPhotos` again as photos arrive, when they load after the list. */
+  listGarments(onPhotos?: (garments: Garment[]) => void): Promise<Garment[]>;
+  /** `previous` is the saved version being edited. */
+  putGarment(g: Garment, previous?: Garment): Promise<void>;
+  deleteGarment(g: Garment): Promise<void>;
+  /**
+   * Stores a cutout that finished after the garment was saved, changing only the photo.
+   * Returns false if it no longer applies.
+   */
+  attachCutout(id: string, photoId: string, cutout: Blob): Promise<boolean>;
+  loadOriginal(g: Garment): Promise<Blob>;
+  listLooks(): Promise<SavedLook[]>;
+  putLook(look: SavedLook): Promise<void>;
+  deleteLook(id: string): Promise<void>;
+  loadOutfit(): Promise<OutfitState | null>;
+  saveOutfit(state: OutfitState): Promise<void>;
+}
+
+/** Runs `job` for every item, a few at a time. Returns the items that failed. */
+export async function forEachLimit<T>(items: T[], limit: number, job: (item: T) => Promise<void>): Promise<T[]> {
+  const queue = [...items];
+  const failed: T[] = [];
+  const worker = async () => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+      try {
+        await job(item);
+      } catch {
+        failed.push(item);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  return failed;
+}

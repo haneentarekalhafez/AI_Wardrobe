@@ -4,9 +4,9 @@ Intro to AI course project. The app has three tabs:
 
 1. **My Wardrobe**: browse by category, then by type. Add a photo and the app removes its background and suggests its tags automatically. Tags come from CLIP (`Xenova/clip-vit-base-patch32`, zero-shot image classification) running in the browser.
 2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather.
-3. **Virtual Try-On**: an instructor-only live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space.
+3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space.
 
-There is no login, no database server and no Python server. The wardrobe lives in the browser's IndexedDB.
+Signed-in accounts keep their wardrobe, saved looks, current outfit and preferences in Supabase, so they continue on any device. Without signing in, everything stays in the browser's IndexedDB.
 
 ## Run locally
 
@@ -19,16 +19,30 @@ npm run build   # production build
 
 Node 22.6 or newer.
 
-## Environment variables (server only)
+## Set up accounts and try-on
 
-Copy `.env.example` to `.env.local` for local use, or set them in Vercel → Project → Settings → Environment Variables.
+1. Create a project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste the whole file [`supabase/migrations/20261215120000_wardrobe_accounts.sql`](supabase/migrations/20261215120000_wardrobe_accounts.sql) and run it. Running it again is safe.
+3. **Authentication → URL Configuration**: set **Site URL** to `https://ai-wardrobe-nu.vercel.app` and add the redirect URL `https://ai-wardrobe-nu.vercel.app/**` (and `http://localhost:3000/**` for local work).
+4. **Authentication → Sign In / Providers → Email**: Supabase's built-in mail only reaches members of your own Supabase team. For a demo where anyone can sign up, turn **Confirm email** off, or connect your own SMTP server.
+5. Set these variables in Vercel → Project → Settings → Environment Variables → Production, then redeploy. For local use, copy `.env.example` to `.env.local`.
 
 | Name | Purpose |
 | --- | --- |
-| `TRY_ON_DEMO_CODE` | Code the instructor types to unlock live try-on. Checked before any provider call. |
-| `HF_TOKEN` | Hugging Face access token (read scope). Its ZeroGPU quota is used for FASHN VTON. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Project URL. Public. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key (`sb_publishable_…`). Public: the policies below protect the data. |
+| `HF_TOKEN` | Server only. Hugging Face token (read scope) whose free GPU time pays for the try-ons. |
 
-The app works fully without them. Only the live try-on needs them.
+Never add a service-role key or the database password: the app does not need either. Without the two Supabase values the app still works, with the wardrobe kept in the browser and no sign-in or try-on.
+
+## Accounts and storage
+
+- `src/lib/store.ts` describes what a wardrobe store does. `db.ts` implements it for this browser and `cloud.ts` for an account.
+- **Tables:** `garments`, `saved_looks` and `outfit_state`, each with row level security on `auth.uid() = user_id`.
+- **Photos:** the private bucket `garment-photos`, as `<account>/<garment>/<photo>-original` and `-cutout`. An account reaches only its own folder. The original is never overwritten, so it can always be restored.
+- **Import this device's wardrobe** appears after sign-in when the browser holds items the account does not. Photos are uploaded first, then the row. Ids and paths are stable, so a failed import can be repeated without duplicates, and nothing local is deleted.
+- **Person photos and try-on results** stay in the page's memory. They are never written to the browser's storage, Supabase or logs, and are gone after a reload.
+- `npm test` runs the real migration in an in-process Postgres (PGlite) and checks that one account cannot read, change or add to another's data.
 
 ## How the AI parts work
 
@@ -65,23 +79,31 @@ The models are downloaded on the first upload (about 150 MB for CLIP) and cached
 | Formal event | Dressy, Elegant |
 | Workout | Sporty |
 
-The choices are preferences, not filters: the closest available looks are always returned, with their compromises. **Best matches** in each row ranks swaps by the total cost of the look with that one piece replaced. **How this look was chosen** lists every popped state with its cumulative cost *g(n)*.
+The choices are preferences, not filters: the closest available looks are always returned, with their compromises. **Best matches** in each row ranks swaps by the total cost of the look with that one piece replaced. The app shows only the outfit and one sentence. To see every state, cost and queue size, run `npm run ucs-demo -- --occasion Work`, or read [docs/ucs-demo.md](docs/ucs-demo.md).
 
 ### Live try-on
 
-`POST /api/try-on` (`src/app/api/try-on/route.ts`) checks `TRY_ON_DEMO_CODE` first, so a wrong code never reaches the provider. It then uploads the two compressed photos (under 3 MB combined) to `fashn-ai/fashn-vton-1.5` and calls `/try_on` with the garment's category (`tops`, `bottoms` or `one-pieces`) and photo type (`flat-lay` or `model`). The model applies one garment at a time. Photos and results are never stored or logged, and failed calls are not retried.
+`POST /api/try-on` (`src/app/api/try-on/route.ts`):
+
+1. Verifies the Supabase session with the Auth server. No session, no try-on.
+2. Checks the photos (under 3 MB combined) and the limit.
+3. Uploads both photos to `fashn-ai/fashn-vton-1.5`, claims one generation, and calls `/try_on` with the garment's category (`tops`, `bottoms` or `one-pieces`) and photo type (`flat-lay` or `model`).
+4. Returns the image itself. Nothing is stored or logged, and failed calls are not retried.
+
+The limit is 5 generations per account and 15 for the whole site in 24 hours. It lives in the database function `claim_try_on`, and accounts can neither read nor reset the counts. An unreachable Space does not use one up.
+
+The model applies one garment at a time. Outerwear is not offered, because it has not been verified with a real generation.
 
 ## Demo script (about 3 minutes)
 
-1. Open the site. The demo wardrobe is grouped by category. Choose **Tops**, then **Shirts**.
-2. **+ Add Item** → choose a photo. Background removal and tags start by themselves. Try **Keep original background**, adjust a tag, save, refresh.
-3. **Outfits**: swipe the trousers. Only that row changes. Add a bag with **+ Bag**.
-4. **Occasion: Work → Suggest looks**: linen shirt + gray trousers + Oxford shoes, cost 0. Browse **Look 1 of 3** and open **How this look was chosen**.
-5. **Workout** → T-shirt + trousers + sneakers, cost 2, because the trousers are not tagged Sporty. Edit **Gray Trousers**, add **Sporty**, suggest again: the cost drops to 0.
-6. **One-piece** with **+ Outerwear**, Dinner and Mild → dress, shoes and trench coat, cost 1 (red with brown).
-7. **Style Me** → the try-on tab opens with that look's garment selected.
-8. (Instructor) Add a front-facing photo, enter the access code, **Generate try-on**.
+1. Open the site and choose **Tops**, then **Shirts**.
+2. **Sign in → Create an account → Import this device's wardrobe.** Sign in with the same account in a second browser to see the same clothes.
+3. **+ Add Item** → choose a photo. Background removal and tags start by themselves. Try **Keep original background**, then save.
+4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes.
+5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3**, then **Save look**.
+6. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
+7. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original**.
 
 ## Credits
 
-Demo garment photos are listed in [CREDITS.md](CREDITS.md) and under **Photo credits** in the app.
+Demo garment photos are listed in [CREDITS.md](CREDITS.md) and on the app's **Photo credits** page.

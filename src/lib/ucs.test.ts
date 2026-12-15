@@ -88,7 +88,7 @@ test("preferred style adds 1 per garment without the tag, separately from occasi
 test("a style no garment has still returns the best available outfit", () => {
   const r = run({ style: "Streetwear" });
   assert.equal(r.totalCost, 3);
-  assert.match(summarize(r, opts({ style: "Streetwear" })), /One compromise: no streetwear tag on/);
+  assert.match(summarize(r, opts({ style: "Streetwear" })), /, though .+ may not feel streetwear\.$/);
 });
 
 test("one-piece, outerwear and accessories", () => {
@@ -188,7 +188,7 @@ test("explanations come from the breakdown", () => {
   assert.match(explain(r, o).join("\n"), /Navy and Brown are different non-neutral colors, \+1/);
   assert.equal(
     summarize(r, o),
-    "This look suits a formal event. One compromise: it pairs navy with brown.",
+    "This look suits a formal event, though navy with brown is a bold mix.",
   );
 });
 

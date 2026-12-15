@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Garment } from "@/lib/db";
 import { SLOT_LABEL, type Slot } from "@/lib/labels";
+import type { Garment } from "@/lib/store";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
 export interface RowFilter {
@@ -19,7 +19,7 @@ interface Props {
   filter: string;
   onFilter: (value: string) => void;
   onAdd: () => void;
-  /** Small version used for a bag or accessory beside the outfit. */
+  /** Version for pieces beside the outfit: the controls sit under the photo. */
   compact?: boolean;
 }
 
@@ -95,7 +95,7 @@ export function SwipeRow({ slot, items, selectedId, onSelect, filters, filter, o
           return (
             <div
               key={g.id}
-              className={`swipe-item ${offset ? "peek" : "current"} ${isShort(g) ? "short" : ""}`}
+              className={`swipe-item ${offset < 0 ? "peek before" : offset ? "peek after" : "current"} ${isShort(g) ? "short" : ""}`}
               aria-hidden={offset !== 0}
               onClick={() => offset && onSelect(g.id)}
               style={{ transform: `translateX(calc(-50% + var(--step) * ${offset} + ${drag ?? 0}px))` }}

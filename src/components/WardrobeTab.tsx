@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import type { Garment } from "@/lib/db";
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -14,16 +13,18 @@ import {
   type SavedType,
   type Style,
 } from "@/lib/labels";
+import type { Garment } from "@/lib/store";
 import { GarmentThumb } from "./GarmentThumb";
 
 interface Props {
   garments: Garment[] | null;
   loadError: string | null;
+  onRetry: () => void;
   onEdit: (g: Garment) => void;
   onDelete: (g: Garment) => void;
 }
 
-export function WardrobeTab({ garments, loadError, onEdit, onDelete }: Props) {
+export function WardrobeTab({ garments, loadError, onRetry, onEdit, onDelete }: Props) {
   const [category, setCategory] = useState<Category | null>(null);
   const [type, setType] = useState<SavedType | null>(null);
   const [search, setSearch] = useState("");
@@ -102,7 +103,10 @@ export function WardrobeTab({ garments, loadError, onEdit, onDelete }: Props) {
 
       {loadError && (
         <p className="error-text" role="alert">
-          {loadError}
+          {loadError}{" "}
+          <button type="button" className="link-btn" onClick={onRetry}>
+            Try again
+          </button>
         </p>
       )}
       {garments === null && <p className="muted">Loading your wardrobe…</p>}
@@ -140,10 +144,7 @@ export function WardrobeTab({ garments, loadError, onEdit, onDelete }: Props) {
                   <GarmentThumb garment={g} />
                 </button>
                 <div className="card-body">
-                  <div className="card-text">
-                    <strong>{g.name}</strong>
-                    <span className="muted">{g.styles.slice(0, 2).join(" · ")}</span>
-                  </div>
+                  <strong className="card-name">{g.name}</strong>
                   <button type="button" className="card-action" onClick={() => onEdit(g)} aria-label={`Edit ${g.name}`} title="Edit">
                     <svg viewBox="0 0 24 24" aria-hidden>
                       <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />

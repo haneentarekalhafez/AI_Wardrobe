@@ -21,14 +21,16 @@ import {
   type Style,
 } from "@/lib/labels";
 import { finishAfterSave, makeCutout, unfinishedCutout } from "@/lib/cutout";
-import { newId, type Garment } from "@/lib/db";
+import { newId } from "@/lib/db";
 import { ALL_FIELDS, EMPTY_FORM, applySuggestion, changeCategory, clearUntouched, withTypeDefaults, type Field, type FormValues } from "@/lib/formLogic";
 import { ACCEPT_ATTR, checkImageFile, resizeImage } from "@/lib/images";
+import type { Garment, WardrobeStore } from "@/lib/store";
 import { suggestTags, type LoadProgress, type TagSuggestion } from "@/lib/tagger";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
 interface Props {
   editing: Garment | null;
+  store: WardrobeStore;
   onClose: () => void;
   onSave: (g: Garment) => Promise<void>;
   /** Called when a cutout that was still running at save time has been stored. */
@@ -44,12 +46,15 @@ interface FormState {
 
 type Job = "idle" | "working" | "failed";
 
-export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props) {
+export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Mounted fresh (keyed by garment) every time it opens.
   const [original, setOriginal] = useState<Blob | null>(editing?.original ?? null);
+  // Photo chosen in this form. Until then the saved one is kept exactly as it is.
+  const [replaced, setReplaced] = useState(false);
+  const [originalFailed, setOriginalFailed] = useState(false);
   const [cutout, setCutout] = useState<Blob | null>(editing?.cutout ?? null);
   const [keepOriginal, setKeepOriginal] = useState(editing ? !editing.displayEdited : false);
   const [choseBackground, setChoseBackground] = useState(false);
@@ -85,8 +90,11 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
 
   const originalUrl = useObjectUrl(original);
   const cutoutUrl = useObjectUrl(cutout);
-  const showCutout = !keepOriginal && !!cutout;
-  const previewUrl = showCutout ? cutoutUrl : originalUrl;
+  // An account's cutout may still be on its way. The item has one all the same.
+  const hasCutout = !!cutout || (!replaced && !!editing?.paths?.cutout);
+  const showCutout = !keepOriginal && hasCutout;
+  const savedUrl = useObjectUrl(editing && !replaced && !editing.displayEdited ? editing.display : null);
+  const previewUrl = showCutout ? cutoutUrl : (originalUrl ?? savedUrl);
 
   const followCutout = useCallback((job: Promise<Blob>, id: string | undefined) => {
     runningCutout.current = job;
@@ -114,6 +122,16 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
     }
     if (resumeJob) followCutout(resumeJob, photoId.current);
   }, [followCutout, resumeJob]);
+
+  useEffect(() => {
+    // An account's original photo is fetched only when its form opens.
+    if (!editing || editing.original) return;
+    const id = photoId.current;
+    store.loadOriginal(editing).then(
+      (blob) => photoId.current === id && setOriginal((current) => current ?? blob),
+      () => setOriginalFailed(true),
+    );
+  }, [editing, store]);
   const preparing = cutoutJob === "working";
 
   function startCutout(photo: Blob) {
@@ -148,6 +166,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
     if (err) return;
     photoId.current = newId();
     setOriginal(file);
+    setReplaced(true);
     setCutout(null);
     setForm((f) => ({ ...f, suggestion: null, values: clearUntouched(f.values, f.touched) }));
     if (editing && !choseBackground) setKeepOriginal(false);
@@ -162,7 +181,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
   const { values, touched, suggestion } = form;
   const { category, type, color, pattern, styles, formality, weather } = values;
   const missing = [
-    !original && "a photo",
+    !original && !editing && "a photo",
     !category && "a category",
     !type && "a type",
     !color && "a color",
@@ -171,17 +190,19 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
   ].filter(Boolean) as string[];
 
   async function save() {
-    if (missing.length || saving || !original || !category || !type || !color || !pattern) return;
+    if (missing.length || saving || !category || !type || !color || !pattern) return;
     setSaving(true);
     setSaveError(null);
     const id = photoId.current;
     try {
-      const samePhoto = editing?.original === original;
-      const display = showCutout
-        ? cutout!
-        : samePhoto && !editing.displayEdited
-          ? editing.display
-          : await resizeImage(original, 1200, "image/jpeg", 0.88).catch(() => original);
+      const samePhoto = editing && !replaced;
+      let display: Blob | undefined;
+      if (showCutout) display = cutout ?? undefined;
+      else if (samePhoto && !editing.displayEdited) display = editing.display;
+      else if (!samePhoto || !editing.paths?.display) {
+        const photo = original ?? (await store.loadOriginal(editing!));
+        display = await resizeImage(photo, 1200, "image/jpeg", 0.88).catch(() => photo);
+      }
       const garment: Garment = {
         id: editing?.id ?? newId(),
         name: name.trim() || `${color} ${type}`,
@@ -192,7 +213,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
         styles: STYLES.filter((s) => styles.includes(s)),
         formality: formality || undefined,
         weather: weather.length ? WEATHERS.filter((w) => weather.includes(w)) : undefined,
-        original,
+        original: original ?? undefined,
         display,
         displayEdited: showCutout,
         cutout: cutout ?? undefined,
@@ -200,13 +221,14 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
         photoId: id,
         createdAt: editing?.createdAt ?? Date.now(),
         credit: samePhoto ? editing.credit : undefined,
+        paths: samePhoto ? editing.paths : undefined,
       };
       const job = runningCutout.current;
       await onSave(garment);
       // Saved before the cutout was ready: add it afterwards, touching nothing else.
-      if (job && id) finishAfterSave(garment.id, id, job, onLateCutout);
+      if (job && id) finishAfterSave(store, garment.id, id, job, onLateCutout);
     } catch {
-      setSaveError("This couldn't be saved. Your browser's storage may be full or blocked.");
+      setSaveError("This couldn't be saved. " + (store.key === "device" ? "Your browser's storage may be full or blocked." : "Check your connection and try again."));
       setSaving(false);
     }
   }
@@ -230,6 +252,8 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
               {previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={previewUrl} alt={showCutout ? "Item without background" : "Item photo"} />
+              ) : editing && !replaced ? (
+                <p className="photo-empty">{originalFailed ? "The photo couldn't be loaded." : "Loading photo…"}</p>
               ) : (
                 <button type="button" className="photo-empty" onClick={() => fileRef.current?.click()}>
                   <span className="plus">+</span>
@@ -278,7 +302,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
               )}
             </div>
 
-            {original && (cutout || preparing) && (
+            {(hasCutout || preparing) && (
               <label className="switch">
                 <input
                   type="checkbox"
@@ -293,7 +317,7 @@ export function GarmentDialog({ editing, onClose, onSave, onLateCutout }: Props)
             )}
             {original && (
               <div className="photo-actions">
-                {editing && !cutout && !preparing && (
+                {editing && !hasCutout && !preparing && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-small"

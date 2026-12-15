@@ -1,15 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
-import type { Garment } from "@/lib/db";
+import { useEffect, useRef, useState } from "react";
 import { ACCEPT_ATTR, checkImageFile, compressPair } from "@/lib/images";
 import { CATEGORIES, CATEGORY_LABEL, type Category } from "@/lib/labels";
-import { canTryOn, TRY_ON_CATEGORY } from "@/lib/tryon";
+import type { Garment } from "@/lib/store";
+import { supabase } from "@/lib/supabase";
+import { canTryOn, TRY_ON_CATEGORY, TRY_ON_ERRORS, type TryOnError } from "@/lib/tryon";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 import { GarmentThumb } from "./GarmentThumb";
 
 interface Props {
   garments: Garment[];
+  signedIn: boolean;
+  onSignIn: () => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** Set after "Style Me": whether the outfit had a piece that can be tried on. */
@@ -17,60 +20,94 @@ interface Props {
   onShowOutfit: () => void;
 }
 
-const UNAVAILABLE = "Live try-on is temporarily unavailable. Please try again later.";
-const MESSAGES: Record<string, string> = {
-  bad_code: "That access code isn't correct.",
-  busy: "Another try-on is being created. Please wait a moment.",
-  bad_request: "Those photos couldn't be used. Please try different ones.",
-};
+const OFFLINE = "The try-on couldn't be sent. Check your connection and try again.";
 
 // The person photo and the result live only in this component's memory.
-export function TryOnTab({ garments, selectedId, onSelect, fromOutfit, onShowOutfit }: Props) {
+export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, fromOutfit, onShowOutfit }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
-  const [code, setCode] = useState("");
   const [person, setPerson] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [photoType, setPhotoType] = useState<"flat-lay" | "model">("flat-lay");
+  const [worn, setWorn] = useState(false);
   const [filter, setFilter] = useState<Category | null>(null);
   const [working, setWorking] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ image: string; garmentName: string } | null>(null);
+  const [result, setResult] = useState<{ image: Blob; garmentName: string } | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
   const personUrl = useObjectUrl(person);
+  const resultUrl = useObjectUrl(result?.image);
+
+  useEffect(() => {
+    if (!working) return;
+    const t = setTimeout(() => setSlow(true), 45_000);
+    return () => clearTimeout(t);
+  }, [working]);
 
   const choices = garments.filter(canTryOn);
   const garment = choices.find((g) => g.id === selectedId) ?? null;
   const categories = CATEGORIES.filter((c) => choices.some((g) => g.category === c));
   const visible = choices.filter((g) => !filter || g.category === filter);
-  const shownResult = showOriginal ? null : result;
+  const shownResult = showOriginal || !resultUrl ? null : result;
   const choosePhoto = () => fileRef.current?.click();
 
   async function generate() {
-    if (!garment || !person || !code || busy.current) return;
+    if (!garment || !person || !supabase || busy.current) return;
     busy.current = true;
     setWorking(true);
+    setSlow(false);
     setError(null);
     try {
-      const [p, g] = await compressPair(person, garment.display);
+      // Refreshes the session first when it is about to run out.
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return setError(TRY_ON_ERRORS.signed_out.message);
+      let photos: [Blob, Blob];
+      try {
+        photos = await compressPair(person, garment.display!);
+      } catch {
+        return setError(TRY_ON_ERRORS.bad_request.message);
+      }
       const fd = new FormData();
-      fd.append("code", code);
-      fd.append("garmentPhotoType", photoType);
+      fd.append("garmentPhotoType", worn ? "model" : "flat-lay");
       fd.append("category", TRY_ON_CATEGORY[garment.category]!);
-      fd.append("person", new File([p], "person.jpg", { type: "image/jpeg" }));
-      fd.append("garment", new File([g], "garment.jpg", { type: "image/jpeg" }));
-      const res = await fetch("/api/try-on", { method: "POST", body: fd });
-      const body = (await res.json().catch(() => null)) as { image?: string; error?: string } | null;
-      if (res.ok && body?.image) {
-        setResult({ image: body.image, garmentName: garment.name });
+      fd.append("person", new File([photos[0]], "person.jpg", { type: "image/jpeg" }));
+      fd.append("garment", new File([photos[1]], "garment.jpg", { type: "image/jpeg" }));
+      const res = await fetch("/api/try-on", {
+        method: "POST",
+        body: fd,
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      });
+      if (res.ok && res.headers.get("content-type")?.startsWith("image/")) {
+        setResult({ image: await res.blob(), garmentName: garment.name });
         setShowOriginal(false);
-      } else setError(MESSAGES[body?.error ?? ""] ?? UNAVAILABLE);
+      } else {
+        const kind = ((await res.json().catch(() => null)) as { error?: TryOnError } | null)?.error;
+        setError((TRY_ON_ERRORS[kind ?? "failed"] ?? TRY_ON_ERRORS.failed).message);
+      }
     } catch {
-      setError(UNAVAILABLE);
+      setError(OFFLINE);
     } finally {
       busy.current = false;
       setWorking(false);
     }
+  }
+
+  if (!signedIn) {
+    return (
+      <div className="tryon-gate">
+        <h2>Virtual Try-On</h2>
+        {supabase ? (
+          <>
+            <p>Sign in to see your clothes on your own photo.</p>
+            <button type="button" className="btn btn-accent" onClick={onSignIn}>
+              Sign in
+            </button>
+          </>
+        ) : (
+          <p>{TRY_ON_ERRORS.not_configured.message}</p>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -79,7 +116,7 @@ export function TryOnTab({ garments, selectedId, onSelect, fromOutfit, onShowOut
         <div className="stage-photo" aria-live="polite">
           {shownResult ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={shownResult.image} alt={`You wearing ${shownResult.garmentName}`} />
+            <img src={resultUrl!} alt={`You wearing ${shownResult.garmentName}`} />
           ) : personUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={personUrl} alt="You" />
@@ -95,7 +132,8 @@ export function TryOnTab({ garments, selectedId, onSelect, fromOutfit, onShowOut
           )}
           {working && (
             <p className="stage-status">
-              <span className="spinner" aria-hidden /> Creating your try-on…
+              <span className="spinner" aria-hidden />{" "}
+              {slow ? "Still working. The service is busy." : "Creating your try-on. This takes about a minute."}
             </p>
           )}
           {shownResult && <p className="stage-label">Wearing {shownResult.garmentName}</p>}
@@ -146,7 +184,7 @@ export function TryOnTab({ garments, selectedId, onSelect, fromOutfit, onShowOut
       <section className="tryon-picker" aria-label="Choose an item">
         <h2>Virtual Try-On</h2>
         {fromOutfit === "unsupported" && <p className="hint">Nothing in this outfit can be tried on. Choose another item.</p>}
-        {choices.length === 0 && <p className="hint">Add a top, bottom, outer layer or one-piece to try it on.</p>}
+        {choices.length === 0 && <p className="hint">Add a top, bottom or one-piece to try it on.</p>}
         {categories.length > 1 && (
           <div className="filters sub" role="group" aria-label="Filter items">
             {[null, ...categories].map((c) => (
@@ -203,25 +241,11 @@ export function TryOnTab({ garments, selectedId, onSelect, fromOutfit, onShowOut
         )}
         {garment && person && (
           <div className="tryon-form">
-            <label className="field">
-              <span>In its photo, the item is</span>
-              <select value={photoType} onChange={(e) => setPhotoType(e.target.value as "flat-lay" | "model")} disabled={working}>
-                <option value="flat-lay">On its own</option>
-                <option value="model">Worn by someone</option>
-              </select>
+            <label className="check">
+              <input type="checkbox" checked={worn} onChange={(e) => setWorn(e.target.checked)} disabled={working} />
+              Someone is wearing this item in its photo
             </label>
-            <label className="field">
-              <span>Access code</span>
-              <input
-                type="password"
-                autoComplete="off"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="From your instructor"
-                disabled={working}
-              />
-            </label>
-            <button type="button" className="btn btn-accent wide" onClick={generate} disabled={!code || working}>
+            <button type="button" className="btn btn-accent wide" onClick={generate} disabled={working || !garment.display}>
               {working ? "Creating…" : "Generate try-on"}
             </button>
             <p className="hint">Your photo is sent to an outside service to create the image. This site doesn&apos;t save it.</p>

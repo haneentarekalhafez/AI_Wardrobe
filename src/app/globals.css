@@ -422,19 +422,13 @@ main h2 {
   gap: 0.1rem;
   padding: 0.4rem 0 0 0.25rem;
 }
-.card-text {
+.card-name {
   flex: 1;
   min-width: 0;
   line-height: 1.3;
-}
-.card-text > * {
-  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.card-text span {
-  font-size: 0.82rem;
 }
 .card-action {
   flex: none;
@@ -628,54 +622,6 @@ main h2 {
 .btn-accent:hover:not(:disabled) {
   background: #1824a6;
 }
-.trace {
-  margin-top: 1.25rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.9rem;
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.95rem;
-}
-.explain {
-  margin: 0.5rem 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.88rem;
-}
-.explain li.sub {
-  padding-left: 1.1rem;
-  color: var(--muted);
-}
-.table-wrap {
-  max-height: 340px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 0.84rem;
-}
-th,
-td {
-  text-align: left;
-  padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-}
-th {
-  position: sticky;
-  top: 0;
-  background: var(--paper);
-}
-tr.goal td {
-  background: var(--accent-soft);
-}
-
 /* Outfits */
 .outfits {
   display: grid;
@@ -751,19 +697,32 @@ tr.goal td {
   color: #a19e95;
   cursor: default;
 }
-.canvas-body.with-side {
+/* The rows keep the full width, so adding a layer or a bag never moves the outfit itself. */
+.canvas-body {
+  --u: clamp(0.72px, 0.105vh, 1px); /* the whole look fits a normal screen */
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 27%;
-}
-.rows {
+  container-type: inline-size;
   padding: 0.75rem 0 1.5rem;
 }
+.rows,
 .side {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1.5rem;
+  grid-area: 1 / 1;
+}
+.rows {
+  position: relative;
+  z-index: 1;
+}
+.side {
+  z-index: 2;
+  align-self: start;
+  justify-self: end;
+  width: 24%;
+  margin-top: calc(185 * var(--u));
   padding-right: 0.75rem;
+}
+.side .swipe-row + .swipe-row {
+  margin-top: 1.25rem;
 }
 .canvas-foot {
   display: flex;
@@ -781,16 +740,11 @@ tr.goal td {
 
 /* Each row is as tall as its active piece, so the stack stays one outfit. */
 .swipe-row {
-  --u: clamp(0.72px, 0.105vh, 1px); /* the whole look fits a normal screen */
   --step: 41cqw;
   position: relative;
   container-type: inline-size;
   height: var(--h);
   transition: height 0.25s;
-}
-.swipe-row.outerwear,
-.swipe-item {
-  --h: calc(270 * var(--u));
 }
 .swipe-row.top {
   --h: calc(245 * var(--u));
@@ -814,6 +768,37 @@ tr.goal td {
   --step: 100cqw;
   padding-bottom: 2.6rem;
   box-sizing: content-box;
+}
+/* The layer: shoulder height, beside the top and tucked a little behind it. */
+.swipe-row.compact.outerwear {
+  --h: calc(275 * var(--u));
+  --step: 100%;
+  container-type: normal;
+  position: absolute;
+  top: 0.75rem;
+  right: calc(50% + 70 * var(--u));
+  width: min(205 * var(--u), 50% - 70 * var(--u) - 4px);
+}
+.swipe-row.outerwear .swipe-item {
+  width: 100%;
+  justify-content: flex-end;
+}
+.outerwear .row-tools,
+.outerwear .arrow {
+  z-index: 3;
+}
+/* Only the top's own photo takes swipes there, so the layer behind it can be swiped too. */
+.with-coat .rows {
+  pointer-events: none;
+}
+.with-coat .rows .swipe-row:not(:first-child),
+.with-coat .rows .swipe-row:first-child :is(.current img, .peek.after, button, select) {
+  pointer-events: auto;
+}
+/* Controls and neighbors make room on the side that is taken. */
+.with-coat .rows .before,
+.with-side .rows .after {
+  visibility: hidden;
 }
 .swipe-track {
   position: absolute;
@@ -862,9 +847,11 @@ tr.goal td {
   object-position: center top;
   pointer-events: none;
 }
-.top .swipe-item img,
-.outerwear .swipe-item img {
+.top .swipe-item img {
   object-position: center bottom;
+}
+.swipe-row.outerwear .swipe-item img {
+  object-position: right top;
 }
 .shoes .swipe-item img,
 .compact .swipe-item img {
@@ -955,6 +942,11 @@ tr.goal td {
   padding: 0.25rem 0.75rem;
   font-size: 0.8rem;
 }
+/* Little room: "All" is in the list right above. */
+.with-coat .row-tools .link-btn,
+.with-side .row-tools .link-btn {
+  display: none;
+}
 .compact .row-tools {
   top: auto;
   bottom: 0.1rem;
@@ -964,6 +956,36 @@ tr.goal td {
 }
 .compact .row-tools select {
   max-width: 100%;
+}
+.with-coat .rows .swipe-row:first-child .row-tools {
+  left: auto;
+  right: 0.9rem;
+  align-items: flex-end;
+}
+.with-coat .rows .swipe-row:first-child .arrow.prev {
+  left: auto;
+  right: 3.75rem;
+}
+.with-coat .rows .bottom .row-tools {
+  top: calc(100 * var(--u));
+}
+/* The layer's controls stay clear of the bottoms next to them. */
+.swipe-row.outerwear .row-tools {
+  left: 0;
+  right: 4.25rem;
+}
+.swipe-row.outerwear .arrow.prev {
+  left: -2rem;
+}
+.swipe-row.outerwear .arrow.next {
+  right: 2.25rem;
+}
+.with-side .rows .swipe-row:not(:first-child) .arrow.next {
+  right: auto;
+  left: 3.75rem;
+}
+.one-piece .arrow {
+  top: calc(115 * var(--u));
 }
 .empty-row {
   height: auto;
@@ -981,6 +1003,56 @@ tr.goal td {
 }
 .empty-row .btn {
   color: var(--ink);
+}
+.look-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+.look-actions .btn {
+  flex: 1;
+}
+.saved-looks {
+  margin-top: 1.5rem;
+}
+.saved-looks ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 0.6rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.saved-looks li {
+  position: relative;
+}
+.saved-look {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: center;
+  gap: 2px;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  padding: 0.3rem;
+  overflow: hidden;
+  cursor: pointer;
+}
+.saved-look .thumb {
+  background: none;
+}
+.saved-remove {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  line-height: 1;
+  cursor: pointer;
 }
 .look-why {
   margin: 0 0 1rem;
@@ -1128,7 +1200,6 @@ tr.goal td {
 }
 
 button:focus-visible,
-summary:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
@@ -1248,8 +1319,10 @@ a:focus-visible {
     font-size: 0.92rem;
     font-stretch: 100%;
   }
-  .swipe-row {
+  .canvas-body {
     --u: clamp(0.66px, 0.11vh, 0.82px);
+  }
+  .swipe-row {
     --step: 60cqw;
   }
   .swipe-item {
@@ -1257,12 +1330,6 @@ a:focus-visible {
   }
   .swipe-row.compact {
     --h: 110px;
-  }
-  .with-side .rows .swipe-item {
-    width: 70cqw;
-  }
-  .with-side .rows .swipe-row {
-    --step: 74cqw;
   }
   .arrow {
     width: 2.4rem;
@@ -1290,43 +1357,78 @@ a:focus-visible {
     font-size: 0.75rem;
   }
   .side {
+    width: 26%;
     padding-right: 0.4rem;
   }
+  .with-coat .rows .swipe-row:first-child .row-tools {
+    right: 0.6rem;
+  }
+  .with-coat .rows .swipe-row:first-child .arrow.prev {
+    left: auto;
+    right: 2.5rem;
+  }
+  .with-side .rows .swipe-row:not(:first-child) .arrow.next {
+    right: auto;
+    left: 2.5rem;
+  }
   /* Beside the outfit there is little room: arrows sit on the photo, the filter below it. */
-  .compact .arrow {
+  .side .arrow {
     bottom: 5.2rem;
     width: 1.9rem;
   }
-  .compact .arrow.prev {
+  .side .arrow.prev {
     left: -0.5rem;
   }
-  .compact .arrow.next {
+  .side .arrow.next {
     right: -0.5rem;
   }
-  .compact .row-tools {
+  .side .row-tools {
     left: 0;
     right: 0;
   }
-  .compact .row-tools select {
+  .side .row-tools select {
     font-size: 0.68rem;
     padding: 0.4rem 0.9rem 0.4rem 0.4rem;
     background-position: right 0.35rem center;
     background-size: 0.45rem;
   }
-  .with-side .rows .row-tools {
-    left: 0.4rem;
+  .swipe-row.outerwear {
+    padding-bottom: 4.2rem;
   }
-  .with-side .rows .row-tools select {
-    width: 2.1rem;
-    height: 2.1rem;
-    padding: 0;
-    color: transparent;
-    background-position: center;
+  .swipe-row.outerwear .swipe-track {
+    bottom: 4.2rem;
   }
-  .with-side .rows .row-tools .link-btn {
-    display: none;
+  .swipe-row.outerwear .arrow {
+    bottom: 1.9rem;
   }
-  .card-text strong {
+  .swipe-row.outerwear .arrow.prev {
+    left: 0.6rem;
+  }
+  .swipe-row.outerwear .arrow.next {
+    right: auto;
+    left: 3.6rem;
+  }
+  .swipe-row.outerwear .row-tools {
+    left: 0.25rem;
+    right: auto;
+    width: 6.3rem;
+  }
+  .swipe-row.outerwear .row-tools select {
+    font-size: 0.7rem;
+    padding: 0.35rem 1rem 0.35rem 0.5rem;
+    background-position: right 0.4rem center;
+    background-size: 0.45rem;
+  }
+  .with-coat .rows .bottom .row-tools {
+    top: calc(145 * var(--u));
+  }
+  .with-coat .rows .bottom .arrow {
+    top: 68%;
+  }
+  .rows .shoes .row-tools select {
+    max-width: 5.3rem;
+  }
+  .card-name {
     white-space: normal;
     line-height: 1.2;
   }
@@ -1371,5 +1473,85 @@ a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+/* Account, import, sign-in gate and credits */
+.account-btn {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  padding: 0.5rem 1.1rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.account-btn:hover {
+  background: var(--paper);
+}
+.dialog.account-dialog {
+  width: min(420px, calc(100vw - 1.5rem));
+  height: auto;
+  margin: auto;
+  border-radius: calc(var(--radius) + 4px);
+}
+.account-dialog .btn {
+  min-height: 3rem;
+}
+.account-switch {
+  margin: 1rem 0 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+.account-switch .link-btn {
+  font-size: inherit;
+}
+.import-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1.5rem;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  padding: 1rem 1.25rem;
+}
+.import-offer p {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+.tryon-gate {
+  max-width: 26rem;
+  margin: 12vh auto;
+  text-align: center;
+}
+.tryon-gate .btn {
+  min-height: 3rem;
+  min-width: 12rem;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent-ink);
+}
+.credits-page {
+  max-width: 46rem;
+}
+@media (max-width: 700px) {
+  .account-btn {
+    position: absolute;
+    top: 0.45rem;
+    right: 0.75rem;
+    padding: 0.25rem 0.8rem;
+    font-size: 0.85rem;
   }
 }
