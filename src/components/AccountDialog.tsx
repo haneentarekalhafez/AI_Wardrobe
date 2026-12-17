@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
 export function AccountDialog({ account, notice, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"in" | "up">("in");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [working, setWorking] = useState(false);
@@ -54,7 +55,7 @@ export function AccountDialog({ account, notice, onClose }: Props) {
       } else {
         const { data, error: e } = await supabase.auth.signUp({
           ...credentials,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: window.location.origin, data: { name: name.trim() } },
         });
         if (e) throw e;
         if (data.session) onClose();
@@ -105,6 +106,12 @@ export function AccountDialog({ account, notice, onClose }: Props) {
             }}
           >
             <p className="muted">Your wardrobe and saved looks, on every device.</p>
+            {mode === "up" && (
+              <label className="field">
+                <span>Name</span>
+                <input name="name" autoComplete="given-name" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+            )}
             <label className="field">
               <span>Email</span>
               <input name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

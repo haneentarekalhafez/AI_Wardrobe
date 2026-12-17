@@ -27,6 +27,7 @@ interface GarmentRow {
 
 interface LookRow {
   id: string;
+  name: string | null;
   outfit_type: SavedLook["outfitType"];
   pieces: SavedLook["pieces"];
   created_at: string;
@@ -194,12 +195,13 @@ export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
 
     async listLooks() {
       const rows = check(await client.from("saved_looks").select("*").order("created_at")) as LookRow[];
-      return rows.map((r) => ({ id: r.id, outfitType: r.outfit_type, pieces: r.pieces, createdAt: Date.parse(r.created_at) }));
+      return rows.map((r) => ({ id: r.id, name: r.name ?? undefined, outfitType: r.outfit_type, pieces: r.pieces, createdAt: Date.parse(r.created_at) }));
     },
     async putLook(look) {
       const row = {
         user_id: userId,
         id: look.id,
+        name: look.name ?? null,
         outfit_type: look.outfitType,
         pieces: look.pieces,
         created_at: new Date(look.createdAt).toISOString(),

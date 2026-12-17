@@ -22,7 +22,7 @@ Node 22.6 or newer.
 ## Set up accounts and try-on
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor**, paste the whole file [`supabase/migrations/20261215120000_wardrobe_accounts.sql`](supabase/migrations/20261215120000_wardrobe_accounts.sql) and run it. Running it again is safe.
+2. Open **SQL Editor** and run each file in [`supabase/migrations/`](supabase/migrations/) in name order: first `20261215120000_wardrobe_accounts.sql`, then `20261217120000_saved_outfit_names.sql`. Running them again is safe.
 3. **Authentication → URL Configuration**: set **Site URL** to `https://ai-wardrobe-nu.vercel.app` and add the redirect URL `https://ai-wardrobe-nu.vercel.app/**` (and `http://localhost:3000/**` for local work).
 4. **Authentication → Sign In / Providers → Email**: Supabase's built-in mail only reaches members of your own Supabase team. For a demo where anyone can sign up, turn **Confirm email** off, or connect your own SMTP server.
 5. Set these variables in Vercel → Project → Settings → Environment Variables → Production, then redeploy. For local use, copy `.env.example` to `.env.local`.
@@ -100,7 +100,7 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 2. **Sign in → Create an account → Import this device's wardrobe.** Sign in with the same account in a second browser to see the same clothes.
 3. **+ Add Item** → choose a photo. Background removal and tags start by themselves. Try **Keep original background**, then save.
 4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes.
-5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3**, then **Save look**.
+5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3**, then **Save outfit**. It appears under **Saved outfits** in My Wardrobe, where it can be opened, renamed or deleted.
 6. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
 7. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original**.
 

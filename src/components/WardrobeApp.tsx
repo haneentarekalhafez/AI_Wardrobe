@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cloudStore } from "@/lib/cloud";
 import { deviceStore } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
@@ -19,6 +19,21 @@ export function WardrobeApp() {
   const account = useAccount();
   const [tab, setTab] = useState<TabId>("wardrobe");
   const [accountDialog, setAccountDialog] = useState<{ notice?: string } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuOpen]);
 
   const cloud = useMemo(() => (supabase && account ? cloudStore(supabase, account.id) : null), [account]);
 
@@ -52,10 +67,36 @@ export function WardrobeApp() {
             </button>
           ))}
         </nav>
-        {supabase && account !== undefined && (
+        {supabase && account === null && (
           <button type="button" className="account-btn" onClick={() => setAccountDialog({})}>
-            {account ? "Account" : "Sign in"}
+            Sign in
           </button>
+        )}
+        {account && (
+          <div className="account-menu" ref={menuRef}>
+            <button type="button" className="account-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+              Welcome, {account.name}
+              <svg viewBox="0 0 12 8" aria-hidden>
+                <path d="M1 1.5l5 5 5-5" />
+              </svg>
+            </button>
+            {menuOpen && (
+              <div className="account-pop">
+                <p className="muted">{account.email}</p>
+                <button
+                  type="button"
+                  className="btn btn-ghost wide"
+                  onClick={async () => {
+                    setMenuOpen(false);
+                    // Only this device: other devices stay signed in.
+                    await supabase?.auth.signOut({ scope: "local" });
+                  }}
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </header>
 

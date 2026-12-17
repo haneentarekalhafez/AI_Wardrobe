@@ -220,15 +220,17 @@ export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, f
       </section>
 
       <section className="tryon-action" aria-label="Create a try-on">
-        <p className="tryon-selected">
-          {garment ? (
-            <>
-              <span className="muted">Trying on</span> <strong>{garment.name}</strong>
-            </>
-          ) : (
-            <span className="muted">Choose an item to try on</span>
-          )}
-        </p>
+        {garment ? (
+          <div className="tryon-selected">
+            <GarmentThumb garment={garment} />
+            <p>
+              <span className="muted">Trying on</span>
+              <strong>{garment.name}</strong>
+            </p>
+          </div>
+        ) : (
+          <p className="tryon-selected muted">Choose an item to try on</p>
+        )}
         {garment && fromOutfit === "picked" && (
           <button type="button" className="link-btn" onClick={onShowOutfit}>
             See the full outfit

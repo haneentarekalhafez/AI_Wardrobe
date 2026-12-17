@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -19,12 +19,14 @@ import { GarmentThumb } from "./GarmentThumb";
 interface Props {
   garments: Garment[] | null;
   loadError: string | null;
+  /** Shown under the heading, above the clothes. */
+  savedOutfits?: ReactNode;
   onRetry: () => void;
   onEdit: (g: Garment) => void;
   onDelete: (g: Garment) => void;
 }
 
-export function WardrobeTab({ garments, loadError, onRetry, onEdit, onDelete }: Props) {
+export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onEdit, onDelete }: Props) {
   const [category, setCategory] = useState<Category | null>(null);
   const [type, setType] = useState<SavedType | null>(null);
   const [search, setSearch] = useState("");
@@ -68,6 +70,8 @@ export function WardrobeTab({ garments, loadError, onRetry, onEdit, onDelete }: 
           </select>
         </div>
       </div>
+
+      {savedOutfits}
 
       <div className="filters" role="group" aria-label="Filter by category">
         {[null, ...CATEGORIES].map((c) => (

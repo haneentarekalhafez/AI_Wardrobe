@@ -1004,56 +1004,6 @@ main h2 {
 .empty-row .btn {
   color: var(--ink);
 }
-.look-actions {
-  display: flex;
-  gap: 0.6rem;
-}
-.look-actions .btn {
-  flex: 1;
-}
-.saved-looks {
-  margin-top: 1.5rem;
-}
-.saved-looks ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 0.6rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.saved-looks li {
-  position: relative;
-}
-.saved-look {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-content: center;
-  gap: 2px;
-  width: 100%;
-  aspect-ratio: 1;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--paper);
-  padding: 0.3rem;
-  overflow: hidden;
-  cursor: pointer;
-}
-.saved-look .thumb {
-  background: none;
-}
-.saved-remove {
-  position: absolute;
-  top: -0.4rem;
-  right: -0.4rem;
-  width: 1.8rem;
-  height: 1.8rem;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--paper);
-  line-height: 1;
-  cursor: pointer;
-}
 .look-why {
   margin: 0 0 1rem;
 }
@@ -1174,8 +1124,26 @@ main h2 {
   box-shadow: 0 0 0 3px var(--accent);
 }
 .tryon-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
   margin: 0 0 0.5rem;
   font-size: 1.1rem;
+}
+.tryon-selected .thumb {
+  flex: none;
+  width: 4.5rem;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.tryon-selected p {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  line-height: 1.25;
+}
+.tryon-selected .muted {
+  font-size: 0.85rem;
 }
 .tryon-action .btn {
   min-height: 3rem;
@@ -1553,5 +1521,126 @@ a:focus-visible {
     right: 0.75rem;
     padding: 0.25rem 0.8rem;
     font-size: 0.85rem;
+  }
+}
+
+/* Account menu */
+.account-menu {
+  position: relative;
+  margin-left: auto;
+}
+.account-menu .account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-btn svg {
+  flex: none;
+  width: 0.65rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.account-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 10;
+  width: 15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  padding: 0.9rem;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 12%);
+}
+.account-pop p {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+/* Saved outfits, above the wardrobe grid */
+.saved-outfits {
+  margin-bottom: 1.5rem;
+}
+.saved-outfits h3 {
+  font-size: 1.15rem;
+  margin-bottom: 0.75rem;
+}
+.saved-outfits h3 .count {
+  color: var(--muted);
+  font-weight: 500;
+}
+.saved-outfits ul {
+  display: flex;
+  gap: 0.9rem;
+  overflow-x: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.25rem;
+  scrollbar-width: thin;
+}
+.outfit-card {
+  flex: 0 0 12rem;
+  min-width: 0;
+}
+.outfit-collage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 18px;
+  background: var(--tile);
+  padding: 0.4rem;
+  overflow: hidden;
+  cursor: pointer;
+}
+.outfit-collage .thumb {
+  background: none;
+}
+.outfit-collage .thumb.cutout img {
+  padding: 4%;
+}
+.outfit-card .rename {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  font-weight: 600;
+}
+.canvas-save {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 1rem 1.4rem;
+}
+.canvas-save .btn {
+  min-width: 14rem;
+  min-height: 3rem;
+}
+@media (max-width: 700px) {
+  .account-menu {
+    position: absolute;
+    top: 0.45rem;
+    right: 0.75rem;
+  }
+  .account-menu .account-btn {
+    position: static;
+    max-width: 11rem;
+  }
+  /* Room for the account button: the name moves left. */
+  .site-header:has(.account-btn) h1 {
+    text-align: left;
+    padding-top: 0.15rem;
+  }
+  .outfit-card {
+    flex-basis: 9.5rem;
   }
 }

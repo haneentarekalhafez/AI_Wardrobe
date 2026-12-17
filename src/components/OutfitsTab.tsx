@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { newId } from "@/lib/db";
 import { CATEGORY_LABEL, OCCASIONS, SLOT_LABEL, STYLES, WEATHERS, slotOf, typeGroup, typePlural, type Slot } from "@/lib/labels";
 import type { Garment, OutfitState, SavedLook, WardrobeStore } from "@/lib/store";
@@ -14,7 +14,6 @@ import {
   type SearchOptions,
   type SearchResult,
 } from "@/lib/ucs";
-import { GarmentThumb } from "./GarmentThumb";
 import { SwipeRow, type RowFilter } from "./SwipeRow";
 
 interface Props {
@@ -22,7 +21,9 @@ interface Props {
   store: WardrobeStore;
   /** What was saved last time. Read once, when the screen is first shown. */
   initial: OutfitState | null;
-  initialLooks: SavedLook[];
+  savedLooks: SavedLook[];
+  onSaveLook: (look: SavedLook) => Promise<void>;
+  ref?: Ref<OutfitsHandle>;
   onAdd: () => void;
   onStyleMe: (outfit: Garment[]) => void;
 }
@@ -54,6 +55,11 @@ interface Run {
 
 type PerSlot<T> = Partial<Record<Slot, T>>;
 
+export interface OutfitsHandle {
+  /** Shows a saved outfit on the canvas. */
+  open: (look: SavedLook) => void;
+}
+
 const newLook = (outfitType: OutfitType, pieces: SavedLook["pieces"]): SavedLook => ({ id: newId(), outfitType, pieces, createdAt: Date.now() });
 
 const signatureOf = ({ occasion, style, weather }: Preferences, garments: Garment[]) =>
@@ -80,7 +86,7 @@ function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   return { run, index, best: bestFor(result.looks[index].outfit, garments, options) };
 }
 
-export function OutfitsTab({ garments, store, initial, initialLooks, onAdd, onStyleMe }: Props) {
+export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, ref, onAdd, onStyleMe }: Props) {
   const [restored] = useState(() => restoreRun(initial, garments));
   const [prefs, setPrefs] = useState<Preferences>(initial?.prefs ?? { occasion: null, style: null, weather: null });
   const [outfitType, setOutfitType] = useState<OutfitType>(initial?.outfitType ?? "separates");
@@ -90,7 +96,6 @@ export function OutfitsTab({ garments, store, initial, initialLooks, onAdd, onSt
   const [best, setBest] = useState<PerSlot<string[]>>(restored?.best ?? {});
   const [run, setRun] = useState<Run | null>(restored?.run ?? null);
   const [lookIndex, setLookIndex] = useState(restored?.index ?? 0);
-  const [savedLooks, setSavedLooks] = useState(initialLooks);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Keeps the outfit and preferences, so they can be continued later or on another device.
@@ -163,42 +168,30 @@ export function OutfitsTab({ garments, store, initial, initialLooks, onAdd, onSt
   }
 
   async function saveLook() {
+    // Exactly what is on screen, including swaps and the optional pieces that are shown.
     const chosen = Object.fromEntries(worn.map((s) => [s, pieceIn(s)!.id])) as SavedLook["pieces"];
-    const look = newLook(outfitType, chosen);
     setSaveError(null);
     try {
-      await store.putLook(look);
-      setSavedLooks((all) => [...all, look]);
+      await onSaveLook(newLook(outfitType, chosen));
     } catch {
-      setSaveError("This look couldn't be saved. Check your connection and try again.");
+      setSaveError("This outfit couldn't be saved. Check your connection and try again.");
     }
   }
 
-  async function deleteLook(id: string) {
-    setSaveError(null);
-    try {
-      await store.deleteLook(id);
-      setSavedLooks((all) => all.filter((l) => l.id !== id));
-    } catch {
-      setSaveError("This look couldn't be removed. Check your connection and try again.");
-    }
-  }
+  useImperativeHandle(ref, () => ({
+    open({ outfitType: type, pieces: chosen }: SavedLook) {
+      setOutfitType(type);
+      setPicked((p) => ({ ...p, ...chosen }));
+      setShown({ Outerwear: !!chosen.Outerwear, Bag: !!chosen.Bag, Extra: !!chosen.Extra });
+      setFilters({});
+      setBest({});
+      setRun(null);
+    },
+  }));
 
-  function openLook({ outfitType: type, pieces: chosen }: SavedLook) {
-    setOutfitType(type);
-    setPicked((p) => ({ ...p, ...chosen }));
-    setShown({ Outerwear: !!chosen.Outerwear, Bag: !!chosen.Bag, Extra: !!chosen.Extra });
-    setFilters({});
-    setBest({});
-    setRun(null);
-  }
-
-  // Deleted garments simply drop out of a saved look.
-  const lookPieces = (l: SavedLook) =>
-    Object.values(l.pieces).flatMap((id) => garments.find((g) => g.id === id) ?? []);
-  const current = JSON.stringify(pieces.map((g) => g.id).sort());
-  const visibleLooks = savedLooks.map((l) => ({ look: l, items: lookPieces(l) })).filter((x) => x.items.length);
-  const isSaved = visibleLooks.some((x) => JSON.stringify(x.items.map((g) => g.id).sort()) === current);
+  const sameOutfit = (l: SavedLook) =>
+    l.outfitType === outfitType && worn.length === Object.keys(l.pieces).length && worn.every((s) => l.pieces[s] === pieceIn(s)?.id);
+  const isSaved = savedLooks.some(sameOutfit);
 
   function itemsFor(slot: Slot, filter: string): Garment[] {
     const items = inSlot(slot);
@@ -348,6 +341,18 @@ export function OutfitsTab({ garments, store, initial, initialLooks, onAdd, onSt
             </button>
           ))}
         </div>
+        {pieces.length > 0 && (
+          <div className="canvas-save">
+            <button type="button" className="btn btn-primary" onClick={saveLook} disabled={isSaved}>
+              {isSaved ? "Outfit saved" : "Save outfit"}
+            </button>
+            {saveError && (
+              <p className="error-text" role="alert">
+                {saveError}
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="look-info" aria-label="About this look">
@@ -366,38 +371,9 @@ export function OutfitsTab({ garments, store, initial, initialLooks, onAdd, onSt
           </p>
         )}
         {pieces.length > 0 && (
-          <div className="look-actions">
-            <button type="button" className={`btn style-me ${look ? "btn-accent" : "btn-primary"}`} onClick={() => onStyleMe(pieces)}>
-              Style Me
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={saveLook} disabled={isSaved}>
-              {isSaved ? "Saved" : "Save look"}
-            </button>
-          </div>
-        )}
-        {saveError && (
-          <p className="error-text" role="alert">
-            {saveError}
-          </p>
-        )}
-        {visibleLooks.length > 0 && (
-          <div className="saved-looks">
-            <h3>Saved looks</h3>
-            <ul>
-              {visibleLooks.map(({ look: l, items }) => (
-                <li key={l.id}>
-                  <button type="button" className="saved-look" onClick={() => openLook(l)} aria-label={`Wear ${items.map((g) => g.name).join(", ")}`}>
-                    {items.slice(0, 4).map((g) => (
-                      <GarmentThumb key={g.id} garment={g} />
-                    ))}
-                  </button>
-                  <button type="button" className="saved-remove" onClick={() => deleteLook(l.id)} aria-label="Remove saved look">
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <button type="button" className={`btn wide style-me ${look ? "btn-accent" : "btn-primary"}`} onClick={() => onStyleMe(pieces)}>
+            Style Me
+          </button>
         )}
       </section>
     </div>

@@ -39,6 +39,8 @@ export interface Garment {
 
 export interface SavedLook {
   id: string;
+  /** Chosen by the user. Older saved outfits have none. */
+  name?: string;
   outfitType: OutfitType;
   pieces: Partial<Record<Slot, string>>;
   createdAt: number;

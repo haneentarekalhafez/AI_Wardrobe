@@ -8,7 +8,8 @@ import { importFromDevice, itemsToImport, type DeviceItems } from "@/lib/importD
 import type { Garment, OutfitState, SavedLook, WardrobeStore } from "@/lib/store";
 import { tryOnPick } from "@/lib/tryon";
 import { GarmentDialog } from "./GarmentDialog";
-import { OutfitsTab } from "./OutfitsTab";
+import { OutfitsTab, type OutfitsHandle } from "./OutfitsTab";
+import { outfitName, SavedOutfits } from "./SavedOutfits";
 import { TryOnTab } from "./TryOnTab";
 import type { TabId } from "./WardrobeApp";
 import { WardrobeTab } from "./WardrobeTab";
@@ -23,7 +24,6 @@ interface Props {
 }
 
 interface Saved {
-  looks: SavedLook[];
   outfit: OutfitState | null;
 }
 
@@ -42,6 +42,8 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
   const [importing, setImporting] = useState<{ finished: number } | null>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [resets, setResets] = useState(0);
+  const [looks, setLooks] = useState<SavedLook[]>([]);
+  const outfits = useRef<OutfitsHandle>(null);
   const latest = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -58,7 +60,8 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
     try {
       if (!cloud) await seedOnce();
       const [list, looks, outfit] = await Promise.all([refresh(), store.listLooks(), store.loadOutfit()]);
-      setSaved({ looks, outfit });
+      setSaved({ outfit });
+      setLooks(looks);
       setLoadError(null);
       // This browser's storage may be blocked. The account works without it.
       if (cloud) setOffer(await itemsToImport(cloud.key, list).catch(() => null));
@@ -89,6 +92,33 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
       await refresh();
     } catch {
       setActionError(`"${g.name}" couldn't be deleted. Check your connection and try again.`);
+    }
+  }
+
+  const keepLook = (look: SavedLook) => setLooks((all) => (all.some((l) => l.id === look.id) ? all.map((l) => (l.id === look.id ? look : l)) : [...all, look]));
+
+  async function saveLook(look: SavedLook) {
+    await store.putLook(look);
+    keepLook(look);
+  }
+
+  async function renameLook(look: SavedLook, name: string) {
+    setActionError(null);
+    try {
+      await saveLook({ ...look, name });
+    } catch {
+      setActionError("The outfit couldn't be renamed. Check your connection and try again.");
+    }
+  }
+
+  async function deleteLook(look: SavedLook) {
+    if (!window.confirm(`Delete "${outfitName(look, looks)}"? The clothes stay in your wardrobe.`)) return;
+    setActionError(null);
+    try {
+      await store.deleteLook(look.id);
+      setLooks((all) => all.filter((l) => l.id !== look.id));
+    } catch {
+      setActionError("The outfit couldn't be deleted. Check your connection and try again.");
     }
   }
 
@@ -140,6 +170,20 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
             </p>
           )}
           <WardrobeTab
+            savedOutfits={
+              garments && (
+                <SavedOutfits
+                  looks={looks}
+                  garments={garments}
+                  onOpen={(look) => {
+                    outfits.current?.open(look);
+                    go("outfit");
+                  }}
+                  onRename={renameLook}
+                  onDelete={deleteLook}
+                />
+              )
+            }
             garments={garments}
             loadError={loadError}
             onRetry={load}
@@ -171,7 +215,9 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
               garments={garments}
               store={store}
               initial={saved.outfit}
-              initialLooks={saved.looks}
+              savedLooks={looks}
+              onSaveLook={saveLook}
+              ref={outfits}
               onAdd={addItem}
               onStyleMe={(outfit) => {
                 const pick = tryOnPick(outfit);
