@@ -231,10 +231,11 @@ export function bestSwaps(outfit: SearchGarment[], index: number, garments: Sear
 
 /**
  * Whether an optional piece (a bag or another accessory) fits a finished look: it suits every
- * selected preference and clashes in color with at most one of the look's pieces.
+ * selected preference and clashes with at most one of the look's colors (a brown bag can go
+ * with a blue shirt and blue jeans, but not with blue jeans and a red top).
  */
 export const fitsLook = (b: StepBreakdown) =>
-  b.occasionCost + b.styleCost + b.weatherCost === 0 && b.colorCosts.filter((c) => c.cost > 0).length <= 1;
+  b.occasionCost + b.styleCost + b.weatherCost === 0 && new Set(b.colorCosts.filter((c) => c.cost > 0).map((c) => c.colors[0])).size <= 1;
 
 /**
  * Picks one optional piece for each look, after the search has ranked the looks.

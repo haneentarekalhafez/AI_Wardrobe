@@ -228,3 +228,10 @@ test("a single fitting accessory repeats, and none leaves the slot empty", () =>
   assert.deepEqual(one.map((l) => l[0]), r.looks.map(() => "pearls"));
   assert.deepEqual(accessorize(r.looks, [g("cap", "Accessory", "Red", ["Sporty"])], opts({ occasion: "Formal event" })), r.looks.map(() => []));
 });
+
+test("an accessory may clash with one of the look's colors, not two", () => {
+  const look = { outfit: [g("t", "Top", "Blue", []), g("b", "Bottom", "Blue", []), g("s", "Shoes", "White", [])], breakdown: [], totalCost: 0 };
+  const two = { outfit: [g("t", "Top", "Red", []), g("b", "Bottom", "Blue", []), g("s", "Shoes", "White", [])], breakdown: [], totalCost: 0 };
+  const bag = [g("bag", "Accessory", "Brown", [])];
+  assert.deepEqual(accessorize([look, two], bag, opts()), [["bag"], []]);
+});
