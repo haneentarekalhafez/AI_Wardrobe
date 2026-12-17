@@ -186,6 +186,10 @@ export function Workspace({ store, tab, go }: Props) {
           onClose={() => setDialog(null)}
           onSave={async (g) => {
             await store.putGarment(g, dialog.editing ?? undefined);
+            // Show the saved tags at once, so reopening the item before the reload ends shows them too.
+            const { name, type, category, color, pattern, styles, formality, weather, keepOriginal } = g;
+            const tags = { name, type, category, color, pattern, styles, formality, weather, keepOriginal };
+            setGarments((list) => list?.map((x) => (x.id === g.id ? { ...x, ...tags } : x)) ?? list);
             setDialog(null);
             // The item is saved by now, so a failed reload must not look like a failed save.
             await refresh().catch(() => setActionError("Saved. Reload the page to see the change."));
