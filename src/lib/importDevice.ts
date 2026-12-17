@@ -4,18 +4,13 @@
 
 import type { CloudStore } from "./cloud";
 import { deviceStore, importedIds, markImported } from "./db";
-import { SEED_GARMENTS } from "./seed";
 import { forEachLimit, type Garment, type SavedLook } from "./store";
 
-const seeds = new Map(SEED_GARMENTS.map((s) => [s.id, s]));
-
-/** A demo item nobody changed. */
-function isUntouchedDemo(g: Garment) {
-  const s = seeds.get(g.id);
-  const tags = (x: Pick<Garment, "name" | "type" | "color" | "pattern" | "styles" | "formality" | "weather">) =>
-    JSON.stringify([x.name, x.type, x.color, x.pattern, x.styles, x.formality, x.weather]);
-  return !!s && !g.photoId && tags(s) === tags(g);
-}
+/**
+ * The demo clothes earlier versions added to every browser. Their photos were not the user's,
+ * so they are never imported. A demo item whose photo the user replaced is theirs.
+ */
+const isDemo = (g: Garment) => g.id.startsWith("seed-") && !g.photoId;
 
 export interface DeviceItems {
   garments: Garment[];
@@ -31,10 +26,10 @@ export async function itemsToImport(userId: string, account: Garment[]): Promise
       (g) =>
         !done.has(g.id) &&
         !inAccount.has(g.id) &&
-        // Every new browser starts with the demo items. They are only worth offering to an empty account.
-        (account.length === 0 || done.size > 0 || !isUntouchedDemo(g)),
+        !isDemo(g),
     ),
-    looks: looks.filter((l) => !done.has(l.id)),
+    // Looks only matter when some of their clothes come along.
+    looks: looks.filter((l) => !done.has(l.id) && Object.values(l.pieces).some((id) => local.some((g) => g.id === id && !isDemo(g)))),
   };
 }
 

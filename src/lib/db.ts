@@ -1,17 +1,13 @@
-// The wardrobe kept in this browser (IndexedDB), used while nobody is signed in.
-// Only confirmed garments are stored here.
+// The wardrobe an earlier version of the app kept in this browser (IndexedDB).
+// It is only read now, to offer "Import this device's wardrobe" after sign-in.
 // Personal try-on photos and generated results are never written to storage.
 
-import { LEGACY_CUTOUTS, SEED_GARMENTS } from "./seed";
-import { trimTransparent } from "./images";
 import type { Garment, OutfitState, SavedLook, WardrobeStore } from "./store";
 
 const DB_NAME = "ai-wardrobe";
 const DB_VERSION = 1;
 const GARMENTS = "garments";
 const META = "meta";
-const SEEDED_KEY = "seeded-v1";
-const LEGACY_CUTOUTS_KEY = "legacy-cutouts-v1";
 const LOOKS_KEY = "looks";
 const OUTFIT_KEY = "outfit";
 const importedKey = (userId: string) => `imported:${userId}`;
@@ -98,106 +94,6 @@ async function attachCutout(id: string, photoId: string, cutout: Blob): Promise<
   };
   await done(tx);
   return applied;
-}
-
-async function fetchImage(path: string) {
-  const res = await fetch(path);
-  if (!res.ok) throw new Error(`Could not load demo image ${path}`);
-  return res.blob();
-}
-
-/**
- * Gives items saved by the first version of the app a cutout for the outfit preview.
- * Only the `cutout` field is added: photo, tags and category stay as saved.
- */
-async function addLegacyCutouts(db: IDBDatabase) {
-  const meta = await request(db.transaction(META).objectStore(META).get(LEGACY_CUTOUTS_KEY));
-  if (meta) return;
-  const saved = await request(db.transaction(GARMENTS).objectStore(GARMENTS).getAll() as IDBRequest<Garment[]>);
-  const todo = saved.filter((g) => g.original && g.original.size === LEGACY_CUTOUTS[g.id]?.photoBytes && !g.cutout && !g.displayEdited);
-  const blobs = new Map(
-    await Promise.all([
-      ...todo.map(async (g) => [g.id, await fetchImage(LEGACY_CUTOUTS[g.id].cutout)] as const),
-      // Cutouts the user made earlier have wide transparent margins: crop them for the preview.
-      ...saved
-        .filter((g) => g.displayEdited && !g.cutout)
-        .map(async (g) => [g.id, await trimTransparent(g.display!).catch(() => g.display!)] as const),
-    ]),
-  );
-  const tx = db.transaction([GARMENTS, META], "readwrite");
-  const store = tx.objectStore(GARMENTS);
-  for (const [id, blob] of blobs) {
-    const req = store.get(id) as IDBRequest<Garment | undefined>;
-    req.onsuccess = () => {
-      if (req.result && !req.result.cutout) store.put({ ...req.result, cutout: blob });
-    };
-  }
-  tx.objectStore(META).put(Date.now(), LEGACY_CUTOUTS_KEY);
-  await done(tx);
-}
-
-/**
- * Adds the demo garments exactly once per browser. The "seeded" flag is
- * written in the same transaction as the garments, so a deleted demo item is
- * never re-added after a refresh.
- */
-export async function seedOnce(): Promise<void> {
-  const db = await openDb();
-  const seeded = await request(db.transaction(META).objectStore(META).get(SEEDED_KEY));
-  if (seeded) {
-    // A cosmetic upgrade must never stop a saved wardrobe from loading.
-    await addLegacyCutouts(db).catch(() => {});
-    return;
-  }
-
-  // Fetch the images before opening the write transaction (a transaction
-  // closes if we await network work inside it).
-  const blobs = await Promise.all(
-    SEED_GARMENTS.map((s) => Promise.all([fetchImage(s.image), fetchImage(s.cutout)])),
-  );
-
-  const tx = db.transaction([GARMENTS, META], "readwrite");
-  const meta = tx.objectStore(META);
-  const store = tx.objectStore(GARMENTS);
-  // Re-check inside the transaction in case another tab seeded meanwhile.
-  const check = meta.get(SEEDED_KEY);
-  check.onsuccess = () => {
-    if (check.result) return;
-    SEED_GARMENTS.forEach((s, i) => {
-      const g: Garment = {
-        id: s.id,
-        name: s.name,
-        type: s.type,
-        category: s.category,
-        color: s.color,
-        pattern: s.pattern,
-        styles: [...s.styles],
-        formality: s.formality,
-        weather: s.weather,
-        original: blobs[i][0],
-        display: blobs[i][1],
-        displayEdited: true,
-        cutout: blobs[i][1],
-        keepOriginal: false,
-        createdAt: i,
-        credit: s.credit,
-      };
-      store.put(g);
-    });
-    meta.put(Date.now(), SEEDED_KEY);
-    meta.put(Date.now(), LEGACY_CUTOUTS_KEY);
-  };
-  await done(tx);
-}
-
-/** Clears everything and re-seeds (used by "Reset to demo wardrobe"). */
-export async function resetWardrobe() {
-  const db = await openDb();
-  const tx = db.transaction([GARMENTS, META], "readwrite");
-  tx.objectStore(GARMENTS).clear();
-  for (const key of [SEEDED_KEY, LOOKS_KEY, OUTFIT_KEY]) tx.objectStore(META).delete(key);
-  await done(tx);
-  await seedOnce();
 }
 
 async function readMeta<T>(key: string): Promise<T | undefined> {

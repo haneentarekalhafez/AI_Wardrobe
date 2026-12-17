@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CloudStore } from "@/lib/cloud";
-import { resetWardrobe, seedOnce } from "@/lib/db";
 import { importFromDevice, itemsToImport, type DeviceItems } from "@/lib/importDevice";
-import type { Garment, OutfitState, SavedLook, WardrobeStore } from "@/lib/store";
+import type { Garment, OutfitState, SavedLook } from "@/lib/store";
 import { tryOnPick } from "@/lib/tryon";
 import { GarmentDialog } from "./GarmentDialog";
 import { OutfitsTab, type OutfitsHandle } from "./OutfitsTab";
@@ -15,29 +13,25 @@ import type { TabId } from "./WardrobeApp";
 import { WardrobeTab } from "./WardrobeTab";
 
 interface Props {
-  store: WardrobeStore;
-  /** The same store when signed in, otherwise null. */
-  cloud: CloudStore | null;
+  store: CloudStore;
   tab: TabId;
   go: (tab: TabId) => void;
-  onSignIn: () => void;
 }
 
 interface Saved {
   outfit: OutfitState | null;
 }
 
-const DEVICE_ERROR = "Your wardrobe can't be opened because this browser is blocking storage. Private windows sometimes do this.";
-const CLOUD_ERROR = "Your wardrobe couldn't be loaded. Check your connection and try again.";
+const LOAD_ERROR = "Your wardrobe couldn't be loaded. Check your connection and try again.";
 
-/** One owner's wardrobe: the three screens, the item form and the import from this device. */
-export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
+/** One account's wardrobe: the three screens, the item form and the import from this device. */
+export function Workspace({ store, tab, go }: Props) {
   const [garments, setGarments] = useState<Garment[] | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ editing: Garment | null } | null>(null);
-  const [tryOn, setTryOn] = useState<{ id: string | null; fromOutfit: "picked" | "unsupported" | null }>({ id: null, fromOutfit: null });
+  const [tryOn, setTryOn] = useState<{ id: string | null; outfit: string[] | null }>({ id: null, outfit: null });
   const [offer, setOffer] = useState<DeviceItems | null>(null);
   const [importing, setImporting] = useState<{ finished: number } | null>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
@@ -58,18 +52,17 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
 
   const load = useCallback(async () => {
     try {
-      if (!cloud) await seedOnce();
       const [list, looks, outfit] = await Promise.all([refresh(), store.listLooks(), store.loadOutfit()]);
       setSaved({ outfit });
       setLooks(looks);
       setLoadError(null);
       // This browser's storage may be blocked. The account works without it.
-      if (cloud) setOffer(await itemsToImport(cloud.key, list).catch(() => null));
+      setOffer(await itemsToImport(store.key, list).catch(() => null));
     } catch {
-      setLoadError(cloud ? CLOUD_ERROR : DEVICE_ERROR);
+      setLoadError(LOAD_ERROR);
       setGarments((g) => g ?? []);
     }
-  }, [cloud, refresh, store]);
+  }, [refresh, store]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- every update follows a request
@@ -123,12 +116,12 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
   }
 
   async function runImport() {
-    if (!cloud || !offer || importing) return;
+    if (!offer || importing) return;
     setImportNote(null);
     setImporting({ finished: 0 });
     let failed = 1;
     try {
-      failed = await importFromDevice(cloud, offer, (finished) => setImporting({ finished }));
+      failed = await importFromDevice(store, offer, (finished) => setImporting({ finished }));
     } catch {}
     setImporting(null);
     if (failed) setImportNote("Some items couldn't be imported. They're still saved on this device. Try again when you're online.");
@@ -187,26 +180,10 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
             garments={garments}
             loadError={loadError}
             onRetry={load}
+            onAdd={addItem}
             onEdit={(g) => setDialog({ editing: g })}
             onDelete={remove}
           />
-          <footer className="site-footer">
-            <Link href="/credits">Photo credits</Link>
-            {!cloud && (
-              <button
-                type="button"
-                className="link-btn"
-                onClick={async () => {
-                  if (!window.confirm("Remove all your items and bring back the demo wardrobe?")) return;
-                  await resetWardrobe();
-                  await load();
-                  setResets((n) => n + 1);
-                }}
-              >
-                Reset to demo wardrobe
-              </button>
-            )}
-          </footer>
         </section>
         <section hidden={tab !== "outfit"} aria-label="Outfits">
           {garments && saved ? (
@@ -221,7 +198,7 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
               onAdd={addItem}
               onStyleMe={(outfit) => {
                 const pick = tryOnPick(outfit);
-                setTryOn({ id: pick?.id ?? null, fromOutfit: pick ? "picked" : "unsupported" });
+                setTryOn({ id: pick?.id ?? null, outfit: outfit.map((g) => g.id) });
                 go("tryon");
               }}
             />
@@ -232,11 +209,9 @@ export function Workspace({ store, cloud, tab, go, onSignIn }: Props) {
         <section hidden={tab !== "tryon"} aria-label="Virtual Try-On">
           <TryOnTab
             garments={garments ?? []}
-            signedIn={!!cloud}
-            onSignIn={onSignIn}
             selectedId={tryOn.id}
-            onSelect={(id) => setTryOn({ id, fromOutfit: null })}
-            fromOutfit={tryOn.fromOutfit}
+            onSelect={(id) => setTryOn((t) => ({ ...t, id }))}
+            outfit={tryOn.outfit && garments ? tryOn.outfit.flatMap((id) => garments.find((g) => g.id === id) ?? []) : null}
             onShowOutfit={() => go("outfit")}
           />
         </section>

@@ -14,7 +14,7 @@ npm run ucs-demo -- --occasion Dinner --weather Mild --one-piece --outerwear
 - The priority queue always gives back the cheapest state. Equal costs leave in the order they were added.
 - The goal test happens when a state **leaves** the queue, so the first complete outfit is optimal. The search continues until it has three.
 
-## Output for Occasion: Work (demo wardrobe)
+## Output for Occasion: Work (sample wardrobe in `scripts/demo-wardrobe.ts`)
 
 ```text
 Step  Cost  Queue  State removed from the queue

@@ -6,7 +6,7 @@ Intro to AI course project. The app has three tabs:
 2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather.
 3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space.
 
-Signed-in accounts keep their wardrobe, saved looks, current outfit and preferences in Supabase, so they continue on any device. Without signing in, everything stays in the browser's IndexedDB.
+Signed-out visitors see only a welcome page with **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
 
 ## Run locally
 
@@ -33,14 +33,14 @@ Node 22.6 or newer.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key (`sb_publishable_…`). Public: the policies below protect the data. |
 | `HF_TOKEN` | Server only. Hugging Face token (read scope) whose free GPU time pays for the try-ons. |
 
-Never add a service-role key or the database password: the app does not need either. Without the two Supabase values the app still works, with the wardrobe kept in the browser and no sign-in or try-on.
+Never add a service-role key or the database password: the app does not need either. Without the two Supabase values the site shows only the welcome page, saying that accounts are not available yet.
 
 ## Accounts and storage
 
 - `src/lib/store.ts` describes what a wardrobe store does. `db.ts` implements it for this browser and `cloud.ts` for an account.
 - **Tables:** `garments`, `saved_looks` and `outfit_state`, each with row level security on `auth.uid() = user_id`.
 - **Photos:** the private bucket `garment-photos`, as `<account>/<garment>/<photo>-original` and `-cutout`. An account reaches only its own folder. The original is never overwritten, so it can always be restored.
-- **Import this device's wardrobe** appears after sign-in when the browser holds items the account does not. Photos are uploaded first, then the row. Ids and paths are stable, so a failed import can be repeated without duplicates, and nothing local is deleted.
+- **Import this device's wardrobe** appears after sign-in when the browser still holds items saved by an earlier, account-free version of the app and the account does not have them yet. The old demo clothes are never imported. Photos are uploaded first, then the row. Ids and paths are stable, so a failed import can be repeated without duplicates, and nothing local is deleted.
 - **Person photos and try-on results** stay in the page's memory. They are never written to the browser's storage, Supabase or logs, and are gone after a reload.
 - `npm test` runs the real migration in an in-process Postgres (PGlite) and checks that one account cannot read, change or add to another's data.
 
@@ -96,9 +96,9 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 
 ## Demo script (about 3 minutes)
 
-1. Open the site and choose **Tops**, then **Shirts**.
-2. **Sign in → Create an account → Import this device's wardrobe.** Sign in with the same account in a second browser to see the same clothes.
-3. **+ Add Item** → choose a photo. Background removal and tags start by themselves. Try **Keep original background**, then save.
+1. Open the site: the welcome page. **Create account**. The wardrobe starts empty.
+2. **+ Add Item** → choose a photo. Background removal and tags start by themselves. Try **Keep original background**, then save.
+3. Add a few more items, then sign in with the same account in a second browser to see the same clothes.
 4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes.
 5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3**, then **Save outfit**. It appears under **Saved outfits** in My Wardrobe, where it can be opened, renamed or deleted.
 6. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
@@ -106,4 +106,4 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 
 ## Credits
 
-Demo garment photos are listed in [CREDITS.md](CREDITS.md) and on the app's **Photo credits** page.
+Models, services and libraries are listed in [CREDITS.md](CREDITS.md).

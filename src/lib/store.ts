@@ -2,7 +2,6 @@
 // this browser (db.ts) and the signed-in account (cloud.ts).
 
 import type { Category, Color, Formality, Pattern, SavedType, Slot, Style, Weather } from "./labels.ts";
-import type { Credit } from "./seed.ts";
 import type { OutfitType, Preferences, SearchOptions } from "./ucs.ts";
 
 export interface Garment {
@@ -32,7 +31,6 @@ export interface Garment {
   /** Identifies the uploaded photo, so a late cutout is never attached to a different one. */
   photoId?: string;
   createdAt: number;
-  credit?: Credit;
   /** Where an account's photos are stored. Not set on this device's items. */
   paths?: { original: string; display?: string; cutout?: string };
 }

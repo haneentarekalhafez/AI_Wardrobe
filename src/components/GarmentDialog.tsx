@@ -220,7 +220,6 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
         keepOriginal: choseBackground || !samePhoto ? keepOriginal : editing.keepOriginal,
         photoId: id,
         createdAt: editing?.createdAt ?? Date.now(),
-        credit: samePhoto ? editing.credit : undefined,
         paths: samePhoto ? editing.paths : undefined,
       };
       const job = runningCutout.current;

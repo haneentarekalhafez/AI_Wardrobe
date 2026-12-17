@@ -11,19 +11,18 @@ import { GarmentThumb } from "./GarmentThumb";
 
 interface Props {
   garments: Garment[];
-  signedIn: boolean;
-  onSignIn: () => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** Set after "Style Me": whether the outfit had a piece that can be tried on. */
-  fromOutfit: "picked" | "unsupported" | null;
+  /** The outfit's pieces after "Style Me", so the chosen piece can be shown among them. */
+  outfit: Garment[] | null;
   onShowOutfit: () => void;
 }
 
 const OFFLINE = "The try-on couldn't be sent. Check your connection and try again.";
 
 // The person photo and the result live only in this component's memory.
-export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, fromOutfit, onShowOutfit }: Props) {
+export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const [person, setPerson] = useState<File | null>(null);
@@ -90,24 +89,6 @@ export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, f
       busy.current = false;
       setWorking(false);
     }
-  }
-
-  if (!signedIn) {
-    return (
-      <div className="tryon-gate">
-        <h2>Virtual Try-On</h2>
-        {supabase ? (
-          <>
-            <p>Sign in to see your clothes on your own photo.</p>
-            <button type="button" className="btn btn-accent" onClick={onSignIn}>
-              Sign in
-            </button>
-          </>
-        ) : (
-          <p>{TRY_ON_ERRORS.not_configured.message}</p>
-        )}
-      </div>
-    );
   }
 
   return (
@@ -183,7 +164,6 @@ export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, f
 
       <section className="tryon-picker" aria-label="Choose an item">
         <h2>Virtual Try-On</h2>
-        {fromOutfit === "unsupported" && <p className="hint">Nothing in this outfit can be tried on. Choose another item.</p>}
         {choices.length === 0 && <p className="hint">Add a top, bottom or one-piece to try it on.</p>}
         {categories.length > 1 && (
           <div className="filters sub" role="group" aria-label="Filter items">
@@ -220,6 +200,42 @@ export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, f
       </section>
 
       <section className="tryon-action" aria-label="Create a try-on">
+        {outfit && (
+          <div className="from-outfit">
+            <p className="hint">
+              {outfit.some(canTryOn)
+                ? "From your outfit. One piece is tried on at a time: tap another to switch."
+                : "Nothing in this outfit can be tried on. Choose an item from your wardrobe."}
+            </p>
+            <div className="from-outfit-pieces" role="radiogroup" aria-label="Pieces in your outfit">
+              {outfit.map((g) =>
+                canTryOn(g) ? (
+                  <button
+                    key={g.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={g.id === garment?.id}
+                    aria-label={g.name}
+                    title={g.name}
+                    className={g.id === garment?.id ? "on" : ""}
+                    onClick={() => onSelect(g.id)}
+                    disabled={working}
+                  >
+                    <GarmentThumb garment={g} />
+                    {g.id === garment?.id && <span className="picked">Selected</span>}
+                  </button>
+                ) : (
+                  <span key={g.id} className="off" title={`${g.name} can't be tried on`}>
+                    <GarmentThumb garment={g} />
+                  </span>
+                ),
+              )}
+            </div>
+            <button type="button" className="link-btn" onClick={onShowOutfit}>
+              Back to the outfit
+            </button>
+          </div>
+        )}
         {garment ? (
           <div className="tryon-selected">
             <GarmentThumb garment={garment} />
@@ -230,11 +246,6 @@ export function TryOnTab({ garments, signedIn, onSignIn, selectedId, onSelect, f
           </div>
         ) : (
           <p className="tryon-selected muted">Choose an item to try on</p>
-        )}
-        {garment && fromOutfit === "picked" && (
-          <button type="button" className="link-btn" onClick={onShowOutfit}>
-            See the full outfit
-          </button>
         )}
         {error && (
           <p className="error-text" role="alert">

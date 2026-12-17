@@ -22,11 +22,12 @@ interface Props {
   /** Shown under the heading, above the clothes. */
   savedOutfits?: ReactNode;
   onRetry: () => void;
+  onAdd: () => void;
   onEdit: (g: Garment) => void;
   onDelete: (g: Garment) => void;
 }
 
-export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onEdit, onDelete }: Props) {
+export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onAdd, onEdit, onDelete }: Props) {
   const [category, setCategory] = useState<Category | null>(null);
   const [type, setType] = useState<SavedType | null>(null);
   const [search, setSearch] = useState("");
@@ -116,7 +117,12 @@ export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onEdit
       {garments === null && <p className="muted">Loading your wardrobe…</p>}
       {garments && !visible.length && !loadError && (
         <div className="empty">
-          <p>{all.length ? "Nothing matches yet." : "Your wardrobe is empty. Add your first item below."}</p>
+          <p>{all.length ? "Nothing matches yet." : "Your wardrobe is empty. Add your first item to get started."}</p>
+          {!all.length && (
+            <button type="button" className="btn btn-primary" onClick={onAdd}>
+              + Add Item
+            </button>
+          )}
           {all.length > 0 && (
             <button
               type="button"

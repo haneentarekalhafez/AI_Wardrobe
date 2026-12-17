@@ -1163,9 +1163,6 @@ main h2 {
   color: var(--muted);
   font-size: 0.85rem;
 }
-.credits {
-  padding-left: 1.1rem;
-}
 
 button:focus-visible,
 a:focus-visible {
@@ -1444,7 +1441,7 @@ a:focus-visible {
   }
 }
 
-/* Account, import, sign-in gate and credits */
+/* Account and import */
 .account-btn {
   margin-left: auto;
   border: 1px solid var(--line);
@@ -1489,15 +1486,6 @@ a:focus-visible {
   flex: 1 1 18rem;
   margin: 0;
 }
-.tryon-gate {
-  max-width: 26rem;
-  margin: 12vh auto;
-  text-align: center;
-}
-.tryon-gate .btn {
-  min-height: 3rem;
-  min-width: 12rem;
-}
 .check {
   display: flex;
   align-items: center;
@@ -1510,9 +1498,6 @@ a:focus-visible {
   width: 1.15rem;
   height: 1.15rem;
   accent-color: var(--accent-ink);
-}
-.credits-page {
-  max-width: 46rem;
 }
 @media (max-width: 700px) {
   .account-btn {
@@ -1642,5 +1627,105 @@ a:focus-visible {
   }
   .outfit-card {
     flex-basis: 9.5rem;
+  }
+}
+
+/* Welcome page for signed-out visitors */
+.welcome {
+  max-width: 980px;
+}
+.welcome-hero {
+  max-width: 34rem;
+  padding: clamp(2rem, 9vh, 6rem) 0 2.5rem;
+}
+.welcome-hero h2 {
+  font-size: clamp(2rem, 5vw, 3.1rem);
+  line-height: 1.08;
+  margin-bottom: 1rem;
+}
+.welcome-hero > p {
+  font-size: 1.1rem;
+  color: var(--muted);
+  margin: 0 0 1.75rem;
+}
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.welcome-actions .btn {
+  min-height: 3rem;
+  min-width: 10.5rem;
+  font-size: 1rem;
+}
+.welcome-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.welcome-features li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-radius: 18px;
+  background: var(--paper);
+  padding: 1.25rem;
+}
+.welcome-features span {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+/* Try-On opened from an outfit: the outfit's pieces, with the selected one marked */
+.from-outfit {
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1rem;
+}
+.from-outfit .hint {
+  margin-top: 0;
+}
+.from-outfit-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+}
+.from-outfit-pieces > * {
+  position: relative;
+  width: 3.6rem;
+  border: 0;
+  border-radius: 12px;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+}
+.from-outfit-pieces button {
+  cursor: pointer;
+}
+.from-outfit-pieces button.on {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.from-outfit-pieces .off {
+  opacity: 0.35;
+}
+.from-outfit-pieces .picked {
+  position: absolute;
+  inset: auto 0 0;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+@media (max-width: 700px) {
+  .welcome-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .welcome-hero {
+    padding-top: 1.5rem;
   }
 }

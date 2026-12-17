@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cloudStore } from "@/lib/cloud";
-import { deviceStore } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
-import { useAccount } from "@/lib/useAccount";
-import { AccountDialog } from "./AccountDialog";
+import { useAccount, type Account } from "@/lib/useAccount";
+import { AccountDialog, type AuthMode } from "./AccountDialog";
+import { Welcome } from "./Welcome";
 import { Workspace } from "./Workspace";
 
 const TABS = [
@@ -17,10 +17,47 @@ export type TabId = (typeof TABS)[number]["id"];
 
 export function WardrobeApp() {
   const account = useAccount();
+  const [authDialog, setAuthDialog] = useState<{ mode: AuthMode; notice?: string } | null>(null);
+
+  useEffect(() => {
+    // A confirmation link that no longer works comes back with the reason in the address.
+    if (!window.location.hash.includes("error_code=")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once, after hydration
+    setAuthDialog({ mode: "in", notice: "That link has expired or was already used. Sign in, or create the account again." });
+  }, []);
+
+  return (
+    <>
+      {account === undefined ? (
+        <>
+          <header className="site-header">
+            <h1>Wardrobe AI</h1>
+          </header>
+          <main>
+            <p className="muted">Loading…</p>
+          </main>
+        </>
+      ) : account ? (
+        // A fresh screen per account: nothing from the previous one stays on screen.
+        <SignedIn key={account.id} account={account} />
+      ) : (
+        <Welcome available={!!supabase} onAuth={(mode) => setAuthDialog({ mode })} />
+      )}
+
+      {authDialog && !account && (
+        <AccountDialog initialMode={authDialog.mode} notice={authDialog.notice} onClose={() => setAuthDialog(null)} />
+      )}
+    </>
+  );
+}
+
+function SignedIn({ account }: { account: Account }) {
+  // Every sign-in starts on My Wardrobe.
   const [tab, setTab] = useState<TabId>("wardrobe");
-  const [accountDialog, setAccountDialog] = useState<{ notice?: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const store = useMemo(() => cloudStore(supabase!, account.id), [account.id]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -34,16 +71,6 @@ export function WardrobeApp() {
       document.removeEventListener("keydown", close);
     };
   }, [menuOpen]);
-
-  const cloud = useMemo(() => (supabase && account ? cloudStore(supabase, account.id) : null), [account]);
-
-  useEffect(() => {
-    // A confirmation link that no longer works comes back with the reason in the address.
-    if (!window.location.hash.includes("error_code=")) return;
-    window.history.replaceState(null, "", window.location.pathname);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once, after hydration
-    setAccountDialog({ notice: "That link has expired or was already used. Sign in, or create the account again." });
-  }, []);
 
   function go(next: TabId) {
     setTab(next);
@@ -67,58 +94,33 @@ export function WardrobeApp() {
             </button>
           ))}
         </nav>
-        {supabase && account === null && (
-          <button type="button" className="account-btn" onClick={() => setAccountDialog({})}>
-            Sign in
+        <div className="account-menu" ref={menuRef}>
+          <button type="button" className="account-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            Welcome, {account.name}
+            <svg viewBox="0 0 12 8" aria-hidden>
+              <path d="M1 1.5l5 5 5-5" />
+            </svg>
           </button>
-        )}
-        {account && (
-          <div className="account-menu" ref={menuRef}>
-            <button type="button" className="account-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-              Welcome, {account.name}
-              <svg viewBox="0 0 12 8" aria-hidden>
-                <path d="M1 1.5l5 5 5-5" />
-              </svg>
-            </button>
-            {menuOpen && (
-              <div className="account-pop">
-                <p className="muted">{account.email}</p>
-                <button
-                  type="button"
-                  className="btn btn-ghost wide"
-                  onClick={async () => {
-                    setMenuOpen(false);
-                    // Only this device: other devices stay signed in.
-                    await supabase?.auth.signOut({ scope: "local" });
-                  }}
-                >
-                  Sign out
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+          {menuOpen && (
+            <div className="account-pop">
+              <p className="muted">{account.email}</p>
+              <button
+                type="button"
+                className="btn btn-ghost wide"
+                onClick={() => {
+                  setMenuOpen(false);
+                  // Only this device: other devices stay signed in. The welcome page replaces
+                  // this screen as soon as the session is gone.
+                  void supabase!.auth.signOut({ scope: "local" });
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
       </header>
-
-      {account === undefined ? (
-        <main>
-          <p className="muted">Loading your wardrobe…</p>
-        </main>
-      ) : (
-        // A fresh workspace per owner, so nothing from one account is left on screen for the next.
-        <Workspace
-          key={account?.id ?? "device"}
-          store={cloud ?? deviceStore}
-          cloud={cloud}
-          tab={tab}
-          go={go}
-          onSignIn={() => setAccountDialog({})}
-        />
-      )}
-
-      {accountDialog && (
-        <AccountDialog account={account ?? null} notice={accountDialog.notice} onClose={() => setAccountDialog(null)} />
-      )}
+      <Workspace store={store} tab={tab} go={go} />
     </>
   );
 }

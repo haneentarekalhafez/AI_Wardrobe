@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import type { Account } from "@/lib/useAccount";
+
+export type AuthMode = "in" | "up";
 
 interface Props {
-  account: Account | null;
+  initialMode: AuthMode;
   /** Shown first, for example when a confirmation link has expired. */
   notice?: string;
   onClose: () => void;
@@ -26,10 +27,10 @@ const MESSAGES: Record<string, string> = {
   signup_disabled: "New accounts are closed right now.",
 };
 
-/** Sign in, create an account or, when signed in, sign out. */
-export function AccountDialog({ account, notice, onClose }: Props) {
+/** Sign in or create an account. */
+export function AccountDialog({ initialMode, notice, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [mode, setMode] = useState<"in" | "up">("in");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -70,7 +71,7 @@ export function AccountDialog({ account, notice, onClose }: Props) {
     }
   }
 
-  const title = account ? "Your account" : sentTo ? "Check your email" : mode === "in" ? "Sign in" : "Create an account";
+  const title = sentTo ? "Check your email" : mode === "in" ? "Sign in" : "Create an account";
   return (
     <dialog ref={dialogRef} className="dialog account-dialog" onClose={onClose} aria-labelledby="account-title">
       <div className="dialog-inner">
@@ -81,22 +82,7 @@ export function AccountDialog({ account, notice, onClose }: Props) {
           </button>
         </header>
 
-        {account ? (
-          <>
-            <p>Signed in as {account.email}</p>
-            <button
-              type="button"
-              className="btn btn-ghost wide"
-              onClick={async () => {
-                // Only this device: other devices stay signed in.
-                await supabase?.auth.signOut({ scope: "local" });
-                onClose();
-              }}
-            >
-              Sign out
-            </button>
-          </>
-        ) : sentTo ? (
+        {sentTo ? (
           <p>We sent a confirmation link to {sentTo}. Open it to finish creating your account.</p>
         ) : (
           <form

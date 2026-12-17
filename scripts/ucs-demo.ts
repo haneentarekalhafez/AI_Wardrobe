@@ -1,10 +1,10 @@
-// Course demo: shows how Uniform Cost Search reaches its looks for the demo wardrobe.
+// Course demo: shows how Uniform Cost Search reaches its looks for a sample wardrobe (scripts/demo-wardrobe.ts).
 //
 //   npm run ucs-demo -- --occasion "Dinner" --style "Elegant" --weather "Mild" --one-piece --outerwear
 
 import { parseArgs } from "node:util";
 import type { Occasion, Style, Weather } from "../src/lib/labels.ts";
-import { SEED_GARMENTS } from "../src/lib/seed.ts";
+import { DEMO_WARDROBE } from "./demo-wardrobe.ts";
 import { explain, summarize, uniformCostSearch, type SearchOptions } from "../src/lib/ucs.ts";
 
 const { values } = parseArgs({
@@ -24,7 +24,7 @@ const options: SearchOptions = {
   outerwear: !!values.outerwear,
 };
 
-const result = uniformCostSearch(SEED_GARMENTS, options);
+const result = uniformCostSearch(DEMO_WARDROBE, options);
 if (!result.ok) {
   console.log(`Missing: ${result.missing.join(", ")}`);
 } else {
