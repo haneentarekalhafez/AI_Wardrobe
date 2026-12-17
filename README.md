@@ -6,7 +6,7 @@ Intro to AI course project. The app has three tabs:
 2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather.
 3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space. **Save try-on** keeps a result under **Saved try-ons** in My Wardrobe.
 
-Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit (placeholder illustrations) comes together on a card reading "Organize your wardrobe" and "Save outfits · Try on", beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, saved try-ons, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
+Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit made from the project's own garment photos comes together on a card reading "Organize your wardrobe" and "Save outfits · Try on", beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, saved try-ons, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
 
 ## Run locally
 

@@ -28,25 +28,25 @@ interface Piece {
   turn: number;
 }
 
-// Decorative placeholder illustrations from /public/welcome, drawn for this page. Never anyone's wardrobe.
-// To use real garment photos, add cutouts to /public/welcome and change FILE_TYPE.
+// Garment cutouts from /public/welcome, the project's own photos with the background removed.
+// Decorative only: never anyone's wardrobe.
 // A classic, easy-to-wear set, so it reads as a starting point rather than one taste.
 const OUTFIT: Piece[] = [
-  { file: "jacket", from: { x: 16.6, y: 25.6, w: 7.8 }, to: { x: 40.5, y: 20, w: 20 }, delay: 1.55, turn: -6 },
-  { file: "trousers", from: { x: 32.4, y: 25.6, w: 6.2 }, to: { x: 57.5, y: 40, w: 15.5 }, delay: 1.75, turn: 5 },
-  { file: "top", from: { x: 24.4, y: 25.6, w: 8 }, to: { x: 53.5, y: 22, w: 21 }, delay: 1.65, turn: 4 },
-  { file: "shoes", from: { x: 29.5, y: 69.8, w: 8.5 }, to: { x: 50.5, y: 68.5, w: 20 }, delay: 1.95, turn: -3 },
-  { file: "handbag", from: { x: 11, y: 66.6, w: 7 }, to: { x: 76, y: 50, w: 14.5 }, delay: 2.1, turn: 8 },
+  { file: "jacket", from: { x: 15.55, y: 25.6, w: 9.9 }, to: { x: 40, y: 21, w: 21 }, delay: 1.55, turn: -6 },
+  { file: "trousers", from: { x: 32.97, y: 25.6, w: 5.07 }, to: { x: 58, y: 38, w: 12 }, delay: 1.75, turn: 5 },
+  { file: "top", from: { x: 25.35, y: 25.6, w: 6.1 }, to: { x: 55, y: 20.5, w: 17 }, delay: 1.65, turn: 4 },
+  { file: "shoes", from: { x: 30.25, y: 68.9, w: 7 }, to: { x: 50, y: 64, w: 18 }, delay: 1.95, turn: -3 },
+  { file: "handbag", from: { x: 11.5, y: 66.4, w: 6 }, to: { x: 75.5, y: 47, w: 13 }, delay: 2.1, turn: 8 },
 ];
-// These stay on the rail, so the wardrobe still looks lived in.
+// These stay in the wardrobe, so it still looks lived in: a coat on its hanger, sneakers on the floor.
 const STAYING = [
-  { file: "trench", x: 8.9, y: 25.6, w: 7.4 },
-  { file: "dress", x: 38.6, y: 25.6, w: 5 },
+  { file: "trench", x: 8.35, y: 25.6, w: 8.5 },
+  { file: "sneakers", x: 20, y: 69.25, w: 8 },
 ];
 // Hanger hooks along the rail, in wardrobe units (0 to 440 wide).
 const HOOKS = [86, 165, 244, 315, 371];
 
-const FILE_TYPE = "svg";
+const FILE_TYPE = "webp";
 const src = (file: string) => `/welcome/${file}.${FILE_TYPE}`;
 
 const at = ({ x, y, w }: Box) => ({ left: `${x}cqw`, top: `${y}cqw`, width: `${w}cqw` });
@@ -104,7 +104,7 @@ export function Welcome({ available, onAuth }: Props) {
           <div
             className="scene"
             role="img"
-            aria-label="A wardrobe opens, and a navy blazer, a white T-shirt, blue jeans, white sneakers and a brown handbag come out to form an outfit"
+            aria-label="A wardrobe opens, and a black leather jacket, a grey hoodie, black trousers, black boots and a green handbag come out to form an outfit"
           >
             <div className="wardrobe">
               <svg className="wardrobe-body" viewBox="0 0 440 800" aria-hidden="true">
