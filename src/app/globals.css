@@ -1632,19 +1632,24 @@ a:focus-visible {
 
 /* Welcome page for signed-out visitors */
 .welcome {
-  max-width: 980px;
+  max-width: 1180px;
+  padding-bottom: 2rem;
 }
 .welcome-hero {
-  max-width: 34rem;
-  padding: clamp(2rem, 9vh, 6rem) 0 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 3rem;
+  min-height: calc(100dvh - 9rem);
 }
-.welcome-hero h2 {
-  font-size: clamp(2rem, 5vw, 3.1rem);
-  line-height: 1.08;
-  margin-bottom: 1rem;
+.welcome-text h2 {
+  font-size: clamp(2.2rem, 4.6vw, 3.6rem);
+  line-height: 1.05;
+  margin-bottom: 1.1rem;
 }
-.welcome-hero > p {
-  font-size: 1.1rem;
+.welcome-text > p {
+  max-width: 30rem;
+  font-size: 1.12rem;
   color: var(--muted);
   margin: 0 0 1.75rem;
 }
@@ -1659,24 +1664,104 @@ a:focus-visible {
   font-size: 1rem;
 }
 .welcome-features {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   list-style: none;
-  margin: 0;
+  margin: 2rem 0 0;
   padding: 0;
 }
 .welcome-features li {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  border-radius: 18px;
-  background: var(--paper);
-  padding: 1.25rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  padding: 0.35rem 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 600;
 }
-.welcome-features span {
+.welcome-preview {
+  display: flex;
+  justify-content: center;
+  border-radius: 28px;
+  background: var(--paper);
+  padding: clamp(1rem, 3vw, 2.25rem);
+}
+/* A fixed 4:5 board. Every piece is placed in percentages, so the outfit scales as one. */
+.flat-lay {
+  position: relative;
+  width: min(100%, calc((100dvh - 14rem) * 0.8));
+  min-width: 15rem;
+  aspect-ratio: 4 / 5;
+}
+.flat-lay img {
+  position: absolute;
+  height: auto;
+  user-select: none;
+  filter: drop-shadow(0 6px 10px rgb(21 20 15 / 10%));
+}
+.flat-lay .jacket {
+  left: 7%;
+  top: 2.5%;
+  width: 37%;
+}
+.flat-lay .top {
+  left: 34%;
+  top: 6%;
+  width: 44%;
+}
+.flat-lay .trousers {
+  left: 39.5%;
+  top: 36.5%;
+  width: 33%;
+}
+.flat-lay .shoes {
+  left: 36%;
+  top: 82%;
+  width: 40%;
+}
+.welcome-foot {
+  margin-top: 1.5rem;
+  font-size: 0.8rem;
+}
+.welcome-foot a {
   color: var(--muted);
-  font-size: 0.92rem;
+}
+.credits-page {
+  max-width: 46rem;
+}
+.credits-page h3 {
+  margin-top: 1.75rem;
+}
+.credits-page li {
+  margin-bottom: 0.35rem;
+}
+@media (max-width: 860px) {
+  .welcome-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    min-height: 0;
+  }
+  .welcome-text h2 {
+    font-size: 2.2rem;
+  }
+  .welcome-text > p {
+    margin-bottom: 1.25rem;
+  }
+  .welcome-features {
+    margin-top: 1.25rem;
+  }
+  .flat-lay {
+    width: min(100%, 24rem);
+  }
+}
+@media (max-width: 700px) {
+  .welcome-actions .btn {
+    flex: 1;
+    min-width: 0;
+  }
+  .welcome-preview {
+    margin-inline: -0.25rem;
+  }
 }
 /* Try-On opened from an outfit: the outfit's pieces, with the selected one marked */
 .from-outfit {

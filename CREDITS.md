@@ -1,5 +1,18 @@
 # Credits
 
+## Welcome page example outfit (`public/welcome/`)
+
+Resized, background removed. Adapted CC BY-SA images are shared under the same license. Replace these four files with your own cutouts to change the outfit.
+
+| File | Original | Author | License |
+| --- | --- | --- | --- |
+| `jacket.webp` | [Don Bradman's South Australian team blazer](https://www.flickr.com/photos/32600408@N06/9463210582) | State Library of South Australia | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| `top.webp` | [DIY White T-Shirt Refashion](https://www.flickr.com/photos/35754040@N04/8052454047) | Stacie Stacie Stacie | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
+| `trousers.webp` | [Levi's 501 Raw's: 22 Months later](https://www.flickr.com/photos/20957859@N07/4909034216) | carianoff | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
+| `shoes.webp` | [White Sneakers - Coach](https://www.flickr.com/photos/83136374@N05/49688016318) | ajay_suresh | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+
+The site's **Credits** page lists the same, plus the software and source code.
+
 ## Models and services
 
 - [Xenova/clip-vit-base-patch32](https://huggingface.co/Xenova/clip-vit-base-patch32): ONNX port of OpenAI CLIP ViT-B/32 (MIT), run with [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0).
