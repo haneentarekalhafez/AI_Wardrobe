@@ -2,7 +2,8 @@
 // The model is downloaded only the first time the user uploads a photo
 // and the same pipeline is reused for every later upload.
 
-import { COLOR_PROMPTS, PATTERN_PROMPTS, STYLE_PROMPTS, type Category, type Color, type GarmentType, type Pattern, type Style } from "./labels";
+import { COLOR_PROMPTS, STYLE_PROMPTS, type Category, type Color, type GarmentType, type Pattern, type Style, type Weather } from "./labels";
+import { patternPrompts, rankPattern, rankWeather, weatherPrompts } from "./attributeRanking";
 import { runModel, savesMemory } from "./modelQueue";
 import { rankTypes, typePrompts, type Ranked } from "./typeRanking";
 
@@ -14,7 +15,10 @@ export interface TagSuggestion {
   /** Null when even the category is unsure. */
   category: Category | null;
   color: Color;
-  pattern: Pattern;
+  /** Null when unsure: the user chooses. */
+  pattern: Pattern | null;
+  /** Empty unless the photo clearly shows a weather. */
+  weather: Weather[];
   /** The best style plus a close runner-up, if there is one. */
   styles: Style[];
   ranked: {
@@ -22,6 +26,7 @@ export interface TagSuggestion {
     category: Ranked<Category>[];
     color: Ranked<Color>[];
     pattern: Ranked<Pattern>[];
+    weather: Ranked<string>[];
     style: Ranked<Style>[];
   };
 }
@@ -90,7 +95,8 @@ export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) =>
   const prompts = [
     ...typePrompts(),
     ...Object.values<string>(COLOR_PROMPTS),
-    ...Object.values<string>(PATTERN_PROMPTS),
+    ...patternPrompts(),
+    ...weatherPrompts(),
     ...Object.values<string>(STYLE_PROMPTS),
   ];
   const classify = () =>
@@ -105,14 +111,21 @@ export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) =>
   // The garment types of every category are ranked together, so the type decides the category.
   const types = rankTypes((p) => scores.get(p) ?? 0);
   const color = rankField(COLOR_PROMPTS, scores);
-  const pattern = rankField(PATTERN_PROMPTS, scores);
+  // Each field is ranked against its own prompts only, so its scores are renormalized.
+  const within = (ps: string[]) => {
+    const total = ps.reduce((s, p) => s + (scores.get(p) ?? 0), 0) || 1;
+    return (p: string) => (scores.get(p) ?? 0) / total;
+  };
+  const pattern = rankPattern(within(patternPrompts()));
+  const weather = rankWeather(within(weatherPrompts()));
   const style = rankField(STYLE_PROMPTS, scores);
   return {
     type: types.type,
     category: types.category,
     color: color[0].label,
-    pattern: pattern[0].label,
+    pattern: pattern.pattern,
+    weather: weather.weather,
     styles: style.filter((s, i) => i === 0 || (i === 1 && s.score >= style[0].score * 0.75)).map((s) => s.label),
-    ranked: { type: types.ranked, category: types.categories, color, pattern, style },
+    ranked: { type: types.ranked, category: types.categories, color, pattern: pattern.ranked, weather: weather.ranked, style },
   };
 }

@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySuggestion, changeCategory, clearUntouched, EMPTY_FORM, type Field, type Suggestion } from "./formLogic.ts";
+import { applySuggestion, changeCategory, clearUntouched, EMPTY_FORM, withTypeDefaults, type Field, type Suggestion } from "./formLogic.ts";
 import { CATEGORIES, GARMENT_TYPES, OCCASION_STYLES, STYLES, TYPES, TYPE_TO_CATEGORY, slotOf, typeGroup, typePlural, typesFor } from "./labels.ts";
 import { rankTypes, typeChoices, typePrompts } from "./typeRanking.ts";
+import { PATTERN_PROMPTS, WEATHER_EVIDENCE, patternPrompts, rankPattern, rankWeather, weatherPrompts } from "./attributeRanking.ts";
 
 const s: Suggestion = {
   type: "T-shirt",
   category: "Top",
   color: "Blue",
   pattern: "Solid",
+  weather: [],
   styles: ["Casual"],
   ranked: { type: [{ label: "T-shirt", score: 0.6 }, { label: "Cardigan", score: 0.3 }, { label: "Coat", score: 0.1 }] },
 };
@@ -62,6 +64,59 @@ test("weather and formality are suggested only for obvious types and never overr
   assert.deepEqual(applySuggestion(EMPTY_FORM, touched(), puffer).weather, ["Cold"]);
   assert.equal(applySuggestion(EMPTY_FORM, touched(), puffer).formality, "");
   assert.deepEqual(applySuggestion({ ...EMPTY_FORM, weather: [] }, touched("weather"), puffer).weather, []);
+});
+
+test("photo weather is used only when the type does not settle it, and the user's choice is kept", () => {
+  const beanie = { ...s, type: "Hat", category: "Accessory", weather: ["Cold"] } as Suggestion;
+  assert.deepEqual(applySuggestion(EMPTY_FORM, touched(), beanie).weather, ["Cold"]);
+  // A guessed type does not outweigh clear evidence in the photo (a puffer guessed as a raincoat)...
+  assert.deepEqual(applySuggestion(EMPTY_FORM, touched(), { ...beanie, type: "Raincoat" }).weather, ["Cold"]);
+  // ...but fills in when the photo shows nothing, and a type the user chose settles it.
+  assert.deepEqual(applySuggestion(EMPTY_FORM, touched(), { ...s, type: "Shorts" }).weather, ["Hot"]);
+  assert.deepEqual(withTypeDefaults({ ...EMPTY_FORM, type: "Raincoat" }, touched("type"), beanie).weather, ["Rainy"]);
+  // No evidence: unspecified.
+  assert.deepEqual(applySuggestion(EMPTY_FORM, touched(), { ...s, type: "Sweater" }).weather, []);
+  // The user's own weather, including none at all, is never replaced.
+  assert.deepEqual(applySuggestion({ ...EMPTY_FORM, weather: ["Mild"] }, touched("weather"), beanie).weather, ["Mild"]);
+  assert.deepEqual(applySuggestion(EMPTY_FORM, touched("weather"), beanie).weather, []);
+  // Choosing a type that says nothing about weather keeps the photo's evidence.
+  assert.deepEqual(withTypeDefaults({ ...EMPTY_FORM, type: "Hat" }, touched("type"), beanie).weather, ["Cold"]);
+});
+
+test("an unsure pattern is left for the user, and a chosen pattern is kept", () => {
+  assert.equal(applySuggestion(EMPTY_FORM, touched(), { ...s, pattern: null }).pattern, "");
+  assert.equal(applySuggestion({ ...EMPTY_FORM, pattern: "Solid" }, touched("pattern"), { ...s, pattern: "Patterned" }).pattern, "Solid");
+});
+
+const scorer = (prompts: string[], weights: Record<string, number>) => {
+  const raw = prompts.map((p) => weights[p] ?? 0.01);
+  const z = raw.reduce((a, b) => a + b, 0);
+  return (p: string) => raw[prompts.indexOf(p)] / z;
+};
+
+test("weather needs clear evidence; anything else stays unspecified", () => {
+  const ps = weatherPrompts();
+  assert.equal(new Set(ps).size, ps.length);
+  const beanie = scorer(ps, { [WEATHER_EVIDENCE.Cold[0]]: 3 });
+  assert.deepEqual(rankWeather(beanie).weather, ["Cold"]);
+  const sweater = scorer(ps, { [WEATHER_EVIDENCE.Any[1]]: 1, [WEATHER_EVIDENCE.Cold[0]]: 0.5 });
+  assert.deepEqual(rankWeather(sweater).weather, []);
+  // Evenly split between cold and hot: unspecified.
+  const unsure = scorer(ps, { [WEATHER_EVIDENCE.Cold[1]]: 1, [WEATHER_EVIDENCE.Hot[0]]: 1 });
+  assert.deepEqual(rankWeather(unsure).weather, []);
+});
+
+test("Solid only without a visible pattern; other repeated motifs are Patterned", () => {
+  const ps = patternPrompts();
+  assert.equal(new Set(ps).size, ps.length);
+  assert.equal(rankPattern(scorer(ps, Object.fromEntries(PATTERN_PROMPTS.Solid.map((p) => [p, 2])))).pattern, "Solid");
+  assert.equal(rankPattern(scorer(ps, Object.fromEntries(PATTERN_PROMPTS.Striped.map((p) => [p, 2])))).pattern, "Striped");
+  assert.equal(rankPattern(scorer(ps, Object.fromEntries(PATTERN_PROMPTS.Patterned.map((p) => [p, 2])))).pattern, "Patterned");
+  // No label is sure: the user chooses, rather than getting Solid by default.
+  const mixed = Object.fromEntries([...PATTERN_PROMPTS.Striped, ...PATTERN_PROMPTS.Plaid, ...PATTERN_PROMPTS.Patterned].map((p) => [p, 1]));
+  assert.equal(rankPattern(scorer(ps, mixed)).pattern, null);
+  const even = Object.fromEntries([...PATTERN_PROMPTS.Solid, ...PATTERN_PROMPTS.Floral, ...PATTERN_PROMPTS.Striped].map((p) => [p, 1]));
+  assert.equal(rankPattern(scorer(ps, even)).pattern, null);
 });
 
 test("older type names keep working in filters and outfit slots", () => {

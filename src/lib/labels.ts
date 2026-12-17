@@ -131,7 +131,8 @@ export type Color = (typeof COLORS)[number];
 /** Neutral colors never add a color-clash cost. */
 export const NEUTRALS: ReadonlySet<Color> = new Set<Color>(["Black", "White", "Gray", "Beige"]);
 
-export const PATTERNS = ["Solid", "Striped", "Plaid", "Floral", "Graphic"] as const;
+/** Patterned covers any repeated motif the other labels do not name, such as dots or an animal print. */
+export const PATTERNS = ["Solid", "Striped", "Plaid", "Floral", "Graphic", "Patterned"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
 export const STYLES = [
@@ -154,7 +155,7 @@ export type Formality = (typeof FORMALITIES)[number];
 export const WEATHERS = ["Hot", "Mild", "Cold", "Rainy"] as const;
 export type Weather = (typeof WEATHERS)[number];
 
-/** Weather and formality are suggested only where the type makes them obvious. */
+/** Types that settle the weather on their own. Otherwise weather comes from clear evidence in the photo, or stays unspecified. */
 export const TYPE_WEATHER: Partial<Record<SavedType, readonly Weather[]>> = {
   "Tank top": ["Hot"],
   Shorts: ["Hot"],
@@ -208,14 +209,6 @@ export const COLOR_SWATCH: Record<Color, string> = {
 export const COLOR_PROMPTS: Record<Color, string> = Object.fromEntries(
   COLORS.map((c) => [c, `a photo of a ${c.toLowerCase()} piece of clothing`]),
 ) as Record<Color, string>;
-
-export const PATTERN_PROMPTS: Record<Pattern, string> = {
-  Solid: "a photo of plain clothing in one solid color",
-  Striped: "a photo of clothing with stripes all over",
-  Plaid: "a photo of clothing with a plaid check pattern all over",
-  Floral: "a photo of clothing with a floral print",
-  Graphic: "a photo of clothing with a large graphic print",
-};
 
 export const STYLE_PROMPTS: Record<Style, string> = {
   Casual: "a photo of casual everyday clothes such as jeans and t-shirts",

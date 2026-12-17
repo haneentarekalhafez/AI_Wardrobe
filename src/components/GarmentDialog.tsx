@@ -238,7 +238,7 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
   const confirmTypes = suggestion && !type && !touched.has("type") ? typeChoices(suggestion.ranked.type, category) : [];
   const chooseType = (next: SavedType) =>
     edit("type", (f) =>
-      withTypeDefaults({ ...f.values, type: next, category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType] }, f.touched),
+      withTypeDefaults({ ...f.values, type: next, category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType] }, f.touched, f.suggestion),
     );
 
   return (
@@ -430,7 +430,10 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
             </div>
 
             <label className="field">
-              <span>Pattern {suggested("pattern")}</span>
+              <span>
+                Pattern {suggested("pattern")}
+                {suggestion && !pattern && !touched.has("pattern") && <small className="muted">Not sure, please choose</small>}
+              </span>
               <select
                 name="pattern"
                 value={pattern}
@@ -443,7 +446,9 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
                   Choose
                 </option>
                 {PATTERNS.map((p) => (
-                  <option key={p}>{p}</option>
+                  <option key={p} value={p}>
+                    {p === "Patterned" ? "Patterned (dots, animal print, other motif)" : p}
+                  </option>
                 ))}
               </select>
             </label>

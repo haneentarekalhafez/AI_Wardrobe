@@ -37,7 +37,10 @@ export interface Suggestion {
   type: GarmentType | null;
   category: Category | null;
   color: Color;
-  pattern: Pattern;
+  /** Null when unsure, so the user chooses. */
+  pattern: Pattern | null;
+  /** Empty unless the photo clearly shows a weather. */
+  weather: Weather[];
   styles: Style[];
   ranked: { type: Array<{ label: GarmentType; score: number }> };
 }
@@ -48,11 +51,21 @@ function sureTypeIn(s: Suggestion, category: Category) {
   return best && best.score >= TYPE_SURE ? best.label : undefined;
 }
 
-/** Weather and formality follow the type where it makes them obvious, unless the user set them. */
-export function withTypeDefaults(values: FormValues, touched: ReadonlySet<Field>): FormValues {
+/**
+ * Formality follows the type where it makes it obvious. Weather comes from the type too, or from
+ * clear evidence in the photo, and otherwise stays unspecified. A type the user chose settles the
+ * weather; a type the model only guessed does not outweigh what the photo clearly shows.
+ * A field the user set is kept.
+ */
+export function withTypeDefaults(values: FormValues, touched: ReadonlySet<Field>, s?: Pick<Suggestion, "weather"> | null): FormValues {
   const next = { ...values };
   if (!touched.has("formality")) next.formality = (values.type && TYPE_FORMALITY[values.type]) || "";
-  if (!touched.has("weather")) next.weather = [...((values.type && TYPE_WEATHER[values.type]) || [])];
+  if (!touched.has("weather")) {
+    const byType = (values.type && TYPE_WEATHER[values.type]) || [];
+    const byPhoto = s?.weather ?? [];
+    const [first, second] = touched.has("type") ? [byType, byPhoto] : [byPhoto, byType];
+    next.weather = [...(first.length ? first : second)];
+  }
   return next;
 }
 
@@ -70,9 +83,9 @@ export function applySuggestion(values: FormValues, touched: ReadonlySet<Field>,
     }
   }
   if (!touched.has("color")) next.color = s.color;
-  if (!touched.has("pattern")) next.pattern = s.pattern;
+  if (!touched.has("pattern")) next.pattern = s.pattern ?? "";
   if (!touched.has("styles")) next.styles = [...s.styles];
-  return withTypeDefaults(next, touched);
+  return withTypeDefaults(next, touched, s);
 }
 
 /** A new photo clears earlier suggestions but keeps everything the user entered. */
