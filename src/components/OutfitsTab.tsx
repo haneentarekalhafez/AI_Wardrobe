@@ -60,10 +60,13 @@ const EXTRAS: ExtraSlot[] = ["Bag", "Extra"];
 type ExtraMode = "auto" | "none" | (string & {});
 const isPinned = (mode: ExtraMode) => mode !== "auto" && mode !== "none";
 
-/** Off until the user adds the slot. Earlier saves kept a shown bag or accessory as "shown" and "picked". */
+/**
+ * Off until the user adds the slot. Earlier saves only recorded a shown bag or accessory as
+ * "shown" and "picked", which the app also set by itself, so such a piece comes back as Auto
+ * rather than as the user's own choice.
+ */
 function initialModes(initial: OutfitState | null): Record<ExtraSlot, ExtraMode> {
-  const mode = (slot: ExtraSlot): ExtraMode =>
-    initial?.extras?.[slot] ?? (initial?.shown?.[slot] && initial.picked?.[slot] ? initial.picked[slot]! : "none");
+  const mode = (slot: ExtraSlot): ExtraMode => initial?.extras?.[slot] ?? (initial?.shown?.[slot] ? "auto" : "none");
   return { Bag: mode("Bag"), Extra: mode("Extra") };
 }
 
@@ -268,7 +271,13 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
       return;
     }
     setFilters((f) => ({ ...f, [slot]: value }));
-    const list = itemsFor(slot, value);
+    let list = itemsFor(slot, value);
+    if (slot === "Bag" || slot === "Extra") {
+      // Narrowed to one type, such as hats: start at the one that fits this look best.
+      const rank = fitting(slot);
+      const at = (g: Garment) => (rank.includes(g.id) ? rank.indexOf(g.id) : rank.length);
+      list = [...list].sort((a, b) => at(a) - at(b));
+    }
     // Narrowing a row moves only that row, to its first matching piece.
     if (list.length && !list.some((g) => g.id === pieceIn(slot)?.id)) select(slot, list[0].id);
   }

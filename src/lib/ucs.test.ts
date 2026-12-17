@@ -42,7 +42,10 @@ function bruteForce(items: SearchGarment[], o: SearchOptions) {
         if (!suits) cost += 2;
       }
       if (o.style && !x.styles.includes(o.style)) cost += 1;
-      if (o.weather && x.weather?.length && !x.weather.includes(o.weather)) cost += 1;
+      if (o.weather && x.weather?.length && !x.weather.includes(o.weather)) {
+        const near = { Hot: ["Mild"], Mild: ["Hot", "Cold"], Cold: ["Mild"] }[o.weather as string] ?? [];
+        cost += x.weather.some((t) => near.includes(t)) ? 0.5 : 1;
+      }
       for (const y of picked.slice(0, i)) if (x.color !== y.color && !NEUTRALS.has(x.color) && !NEUTRALS.has(y.color)) cost += 1;
     });
     costs.push(cost);
@@ -248,4 +251,55 @@ test("a chosen accessory stays out of the search but the looks are ranked around
   assert.deepEqual(around.looks.map((l) => [l.outfit[0].id, l.totalCost]), [["b-red-top", 0], ["a-blue-top", ACCESSORY_CLASH]]);
   assert.ok(around.looks.every((l) => !l.outfit.some((x) => x.id === "red-bag")));
   assert.ok(ACCESSORY_CLASH < 1);
+});
+
+// The same wardrobe in Hot and in Cold weather: a winter beanie, a lighter cap, boots and sneakers.
+const tagged = (x: SearchGarment, weather?: SearchGarment["weather"]) => ({ ...x, weather });
+const weatherWardrobe = [
+  g("top-white", "Top", "White", ["Casual"]),
+  g("top-red", "Top", "Red", ["Casual", "Sporty"]),
+  g("jeans", "Bottom", "Blue", ["Casual", "Sporty"]),
+  g("boots", "Shoes", "Black", ["Casual"]), // no weather tag: not assumed to be for the cold
+  g("sneakers", "Shoes", "Blue", ["Casual", "Sporty"]),
+];
+const beanie = tagged(g("beanie", "Accessory", "Gray", ["Casual"]), ["Cold"]);
+const cap = tagged(g("cap", "Accessory", "Beige", ["Casual"]), ["Hot", "Mild"]);
+const hatsFor = (weather: "Hot" | "Cold", hats: SearchGarment[]) => {
+  const o = opts({ occasion: "Everyday", weather });
+  const r = uniformCostSearch(weatherWardrobe, o);
+  assert.ok(r.ok);
+  return { looks: r.looks, hats: accessorize(r.looks, hats, o).map((l) => l[0] ?? null) };
+};
+
+test("the hat follows the weather in every look, from the tags saved on each hat", () => {
+  assert.deepEqual(hatsFor("Hot", [beanie, cap]).hats, ["cap", "cap", "cap"]);
+  assert.deepEqual(hatsFor("Cold", [beanie, cap]).hats, ["beanie", "beanie", "beanie"]);
+  // A Mild cap is close enough for Hot and beats the winter-only beanie.
+  assert.deepEqual(hatsFor("Hot", [beanie, tagged(cap, ["Mild"])]).hats, ["cap", "cap", "cap"]);
+  // Only a winter-only hat for Hot weather: the automatic slot stays empty.
+  assert.deepEqual(hatsFor("Hot", [beanie]).hats, [null, null, null]);
+  // An untagged hat is unknown: it still fits, but one tagged for the weather comes first.
+  const plain = tagged(g("a-plain-hat", "Accessory", "Beige", ["Casual"]));
+  const hot = accessorize(hatsFor("Hot", []).looks, [plain, cap], opts({ occasion: "Everyday", weather: "Hot" }));
+  assert.ok(hot.every((l) => l.includes("a-plain-hat") && l.includes("cap")));
+  assert.equal(hot[0][0], "cap");
+});
+
+test("shoes answer to color and occasion, and to weather only through their own tags", () => {
+  const shoes = (o: Partial<SearchOptions>, items = weatherWardrobe) => run(o, items).outfit.find((x) => x.category === "Shoes")!.id;
+  // Untagged boots and sneakers: the weather changes nothing.
+  assert.equal(shoes({ occasion: "Everyday", weather: "Hot" }), shoes({ occasion: "Everyday", weather: "Cold" }));
+  // Color: black boots go with anything; blue sneakers would clash with a red top.
+  assert.equal(shoes({ occasion: "Everyday", weather: "Hot" }), "boots");
+  // Occasion: for a workout the sporty sneakers win despite clashing with the red sporty top.
+  assert.equal(shoes({ occasion: "Workout", weather: "Cold" }), "sneakers");
+  // Boots explicitly tagged Cold are avoided in Hot weather, but kept for Cold.
+  const winterBoots = weatherWardrobe.map((x) => (x.id === "boots" ? tagged(x, ["Cold"]) : x));
+  assert.equal(shoes({ occasion: "Everyday", weather: "Hot" }, winterBoots), "sneakers");
+  assert.equal(shoes({ occasion: "Everyday", weather: "Cold" }, winterBoots), "boots");
+});
+
+test("weather costs 0.5 for the next weather on the scale and 1 for the opposite", () => {
+  const top = (weather: SearchGarment["weather"]) => run({ weather: "Hot" }, [tagged(g("t", "Top", "White", []), weather), ...weatherWardrobe.slice(2, 4)]).breakdown[0].weatherCost;
+  assert.deepEqual([top(["Hot"]), top(["Mild"]), top(["Cold"]), top(undefined), top(["Rainy"])], [0, 0.5, 1, 0, 1]);
 });

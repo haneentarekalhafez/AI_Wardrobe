@@ -9,7 +9,11 @@
 //   +2 occasion  if an occasion is selected and g does not suit it. A formality the user set
 //                decides where the occasion expects one; otherwise g's style tags decide.
 //   +1 style     if a preferred style is selected and g does not have that tag
-//   +1 weather   if a weather is selected and g is tagged only for other weather
+//   weather      if a weather is selected and g states the weather it is for (no tag = unknown, +0):
+//                +0 if it includes that weather, +0.5 if only the next one on the scale
+//                Hot - Mild - Cold (a Mild cap in Hot weather), +1 otherwise (a winter-only
+//                hat in Hot weather). This applies to every piece, shoes and boots included,
+//                and only through their own tags: boots are not assumed to be for the cold.
 //   +1 color     for each earlier piece whose color differs from g's when neither is neutral
 //                (each pair is scored once, when its second garment is added)
 //   +0.5 color   for each bag or accessory the user chose that clashes with g the same way.
@@ -64,6 +68,15 @@ export type Scoring = Preferences & Pick<SearchOptions, "accessories">;
 
 /** The color cost of a clash with a chosen accessory: smaller than a clash between clothes. */
 export const ACCESSORY_CLASH = 0.5;
+/** Cost of a piece tagged only for the weather next to the selected one. */
+export const WEATHER_NEAR = 0.5;
+const NEAR: Partial<Record<Weather, readonly Weather[]>> = { Hot: ["Mild"], Mild: ["Hot", "Cold"], Cold: ["Mild"] };
+
+/** Weather cost of a piece with these tags. Untagged pieces are unknown and cost nothing. */
+export function weatherCostOf(tags: readonly Weather[] | undefined, weather: Weather | null): number {
+  if (!weather || !tags?.length || tags.includes(weather)) return 0;
+  return tags.some((t) => NEAR[weather]?.includes(t)) ? WEATHER_NEAR : 1;
+}
 
 export function searchOrder(o: Pick<SearchOptions, "outfitType" | "outerwear">): Category[] {
   const base: Category[] = o.outfitType === "one-piece" ? ["One-piece", "Shoes"] : ["Top", "Bottom", "Shoes"];
@@ -81,7 +94,7 @@ export interface StepBreakdown {
   garment: SearchGarment;
   occasionCost: number; // 0 or 2
   styleCost: number; // 0 or 1
-  weatherCost: number; // 0 or 1
+  weatherCost: number; // 0, 0.5 or 1
   colorCosts: ColorCost[]; // one entry per earlier piece
   stepCost: number;
 }
@@ -173,7 +186,7 @@ const clashes = (a: Color, b: Color) => a !== b && !isNeutral(a) && !isNeutral(b
 export function stepCost(state: SearchGarment[], g: SearchGarment, { occasion, style, weather, accessories = [] }: Scoring): StepBreakdown {
   const occasionCost = occasion && !suitsOccasion(g, occasion) ? 2 : 0;
   const styleCost = style && !g.styles.includes(style) ? 1 : 0;
-  const weatherCost = weather && g.weather?.length && !g.weather.includes(weather) ? 1 : 0;
+  const weatherCost = weatherCostOf(g.weather, weather);
   const colorCosts: ColorCost[] = [
     ...state.map((p) => ({ withId: p.id, withName: p.name, colors: [p.color, g.color] as [Color, Color], cost: clashes(p.color, g.color) ? 1 : 0 })),
     ...accessories
@@ -243,35 +256,40 @@ export function bestSwaps(outfit: SearchGarment[], index: number, garments: Sear
 }
 
 /**
- * Whether an optional piece (a bag or another accessory) fits a finished look: it suits every
- * selected preference and clashes with at most one of the look's colors (a brown bag can go
+ * Whether an optional piece (a bag or another accessory) fits a finished look: it suits the
+ * occasion and style, is not for the opposite weather (the next weather is close enough), and clashes with at most one of the look's colors (a brown bag can go
  * with a blue shirt and blue jeans, but not with blue jeans and a red top).
  */
 export const fitsLook = (b: StepBreakdown) =>
-  b.occasionCost + b.styleCost + b.weatherCost === 0 && new Set(b.colorCosts.filter((c) => c.cost > 0).map((c) => c.colors[0])).size <= 1;
+  b.occasionCost + b.styleCost === 0 && b.weatherCost < 1 && new Set(b.colorCosts.filter((c) => c.cost > 0).map((c) => c.colors[0])).size <= 1;
 
 /**
  * Picks one optional piece for each look, after the search has ranked the looks.
  * Candidates are scored with the same step cost as the search, as if added last to the look;
- * only those that fit are kept, cheapest first. A look prefers a piece no earlier look got,
- * so suitable alternatives are spread over the looks, and one that fits can still repeat.
- * `round` starts each look's choice further down its list, so Regenerate shows the next one.
+ * only those that fit are kept, cheapest first; at equal cost a piece tagged for the selected weather
+ * comes before one with no weather tag, which is unknown. Among the equally best pieces, a look
+ * prefers one no earlier look got, so they are spread over the looks, and `round` moves each look
+ * on to the next of them, so Regenerate shows another. A worse fit is never chosen over a better one.
  * Returns, for each look, the fitting ids with the chosen one first; an empty list leaves the slot empty.
  */
 export function accessorize(looks: Look[], candidates: SearchGarment[], p: Scoring, round = 0): string[][] {
   const used = new Map<string, number>();
+  const unknown = (g: SearchGarment) => (p.weather && g.weather?.includes(p.weather) ? 0 : 1);
   return looks.map(({ outfit }) => {
     const ranked = [...candidates]
       .sort(byId)
-      .map((g) => ({ g, b: stepCost(outfit, g, p) }))
-      .filter((x) => fitsLook(x.b))
-      .sort((a, b) => a.b.stepCost - b.b.stepCost);
+      .map((g) => ({ g, cost: stepCost(outfit, g, p) }))
+      .filter((x) => fitsLook(x.cost))
+      .map((x) => ({ g: x.g, key: [x.cost.stepCost, unknown(x.g)] }))
+      .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
     if (!ranked.length) return [];
-    const turned = ranked.map((_, k) => ranked[(k + round) % ranked.length].g);
+    // Variety and Regenerate only move between the equally best pieces: a better fit always wins.
+    const top = ranked.filter((x) => x.key[0] === ranked[0].key[0] && x.key[1] === ranked[0].key[1]).map((x) => x.g);
+    const turned = top.map((_, k) => top[(k + round) % top.length]);
     // Stable sort: among pieces worn equally often, the turned order decides.
     const order = [...turned].sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0));
     used.set(order[0].id, (used.get(order[0].id) ?? 0) + 1);
-    return order.map((g) => g.id);
+    return [...order, ...ranked.slice(top.length).map((x) => x.g)].map((g) => g.id);
   });
 }
 
@@ -321,7 +339,7 @@ export function explain({ breakdown }: Look, { occasion, style, weather }: Prefe
     if (occasion) parts.push(step.occasionCost ? `does not suit ${occasion}, +2` : `suits ${occasion}, +0`);
     if (style) parts.push(step.styleCost ? `not ${style}, +1` : `${style}, +0`);
     if (weather) {
-      if (step.weatherCost) parts.push(`only for ${g.weather!.join(", ")} weather, +1`);
+      if (step.weatherCost) parts.push(`only for ${g.weather!.join(", ")} weather, +${step.weatherCost}`);
       else parts.push(g.weather?.length ? `fits ${weather} weather, +0` : "weather unspecified, +0");
     }
     lines.push(`${g.name}: ${parts.length ? parts.join("; ") : "no preferences selected, +0"}.`);
