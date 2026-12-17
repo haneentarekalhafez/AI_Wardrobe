@@ -56,14 +56,14 @@ interface Run {
 type PerSlot<T> = Partial<Record<Slot, T>>;
 type ExtraSlot = "Bag" | "Extra";
 const EXTRAS: ExtraSlot[] = ["Bag", "Extra"];
-/** "auto": suggested for each look. "none": left empty. Otherwise the id of the piece the user chose. */
+/** "none": the slot is off. "auto": on, with a piece that fits each look. Otherwise the id of the piece the user swiped to. */
 type ExtraMode = "auto" | "none" | (string & {});
 const isPinned = (mode: ExtraMode) => mode !== "auto" && mode !== "none";
 
-/** Earlier saves kept the bag and accessory as "shown" and "picked"; those become chosen pieces. */
+/** Off until the user adds the slot. Earlier saves kept a shown bag or accessory as "shown" and "picked". */
 function initialModes(initial: OutfitState | null): Record<ExtraSlot, ExtraMode> {
   const mode = (slot: ExtraSlot): ExtraMode =>
-    initial?.extras?.[slot] ?? (initial?.shown?.[slot] && initial.picked?.[slot] ? initial.picked[slot]! : "auto");
+    initial?.extras?.[slot] ?? (initial?.shown?.[slot] && initial.picked?.[slot] ? initial.picked[slot]! : "none");
   return { Bag: mode("Bag"), Extra: mode("Extra") };
 }
 
@@ -84,8 +84,8 @@ export interface OutfitsHandle {
 
 const newLook = (outfitType: OutfitType, pieces: SavedLook["pieces"]): SavedLook => ({ id: newId(), outfitType, pieces, createdAt: Date.now() });
 
-const signatureOf = ({ occasion, style, weather }: Preferences, garments: Garment[], pins: string[]) =>
-  JSON.stringify([occasion, style, weather, pins, toSearch(garments)]);
+const signatureOf = ({ occasion, style, weather }: Preferences, garments: Garment[]) =>
+  JSON.stringify([occasion, style, weather, toSearch(garments)]);
 
 /** Alternatives for each piece of a look, with the chosen piece between its two closest ones. */
 function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOptions) {
@@ -102,8 +102,7 @@ function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOp
 function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   if (!initial?.suggestion) return null;
   const { options, index, round = 0 } = initial.suggestion;
-  const pins = (options.accessories ?? []).map((a) => a.id);
-  const run: Run = { ...search(garments, options, round), signature: signatureOf(options, garments, pins) };
+  const run: Run = { ...search(garments, options, round), signature: signatureOf(options, garments) };
   if (!run.result.ok || !run.result.looks[index]) return null;
   return { run, index, best: bestFor(run.result.looks[index].outfit, garments, options) };
 }
@@ -164,7 +163,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const pinned = EXTRAS.flatMap((slot) => pinnedIn(slot) ?? []);
   const modeOf = (slot: ExtraSlot): ExtraMode => (isPinned(extraMode[slot]) && !pinnedIn(slot) ? "auto" : extraMode[slot]);
 
-  const signature = signatureOf(prefs, garments, pinned.map((g) => g.id));
+  const signature = signatureOf(prefs, garments);
   const looks = run?.result.ok ? run.result.looks : [];
   const look = looks[lookIndex];
   const coreIds = core.map((g) => g.id);
@@ -345,13 +344,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
             {regenerate ? "Regenerate" : "Suggest looks"}
           </button>
         </div>
-        {run && run.signature !== signature && (
-          <p className="hint">
-            {signatureOf(prefs, garments, (run.options.accessories ?? []).map((a) => a.id)) === run.signature
-              ? "You changed the bag or accessory. Press Suggest looks to rank the looks around it."
-              : "Something changed. Press Suggest looks to update."}
-          </p>
-        )}
+        {run && run.signature !== signature && <p className="hint">Something changed. Press Suggest looks to update.</p>}
         {run && !run.result.ok && (
           <div className="missing" role="alert">
             <p>
@@ -425,24 +418,23 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           >
             {shown.Outerwear ? "Outerwear ×" : "+ Outerwear"}
           </button>
-          {EXTRAS.map((slot) => (
-            <label key={slot} className="extra-pick">
-              <span>{slot === "Bag" ? "Bag" : "Accessory"}</span>
-              <select name={`extra-${slot}`} value={modeOf(slot)} onChange={(e) => setExtraMode((m) => ({ ...m, [slot]: e.target.value }))}>
-                <option value="auto">Auto</option>
-                <option value="none">None</option>
-                {inSlot(slot).length > 0 && (
-                  <optgroup label={`Your ${EXTRA_LABEL[slot].plural}`}>
-                    {inSlot(slot).map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </label>
-          ))}
+          {EXTRAS.map((slot) => {
+            const label = slot === "Bag" ? "Bag" : "Accessory";
+            const on = modeOf(slot) !== "none";
+            return (
+              <button
+                key={slot}
+                type="button"
+                className={`chip ${on ? "on" : ""}`}
+                aria-pressed={on}
+                aria-label={on ? `Remove ${label.toLowerCase()}` : undefined}
+                // Added: a piece that fits the look. Removed: off until tapped again.
+                onClick={() => setExtraMode((m) => ({ ...m, [slot]: on ? "none" : "auto" }))}
+              >
+                {on ? `${label} ×` : `+ ${label}`}
+              </button>
+            );
+          })}
         </div>
         {pieces.length > 0 && (
           <div className="canvas-save">

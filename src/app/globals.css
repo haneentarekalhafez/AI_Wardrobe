@@ -756,27 +756,6 @@ main h2 {
   font-weight: 600;
 }
 
-.extra-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 2.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper);
-  padding: 0 0.4rem 0 1rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-.extra-pick select {
-  max-width: 9.5rem;
-  border: 0;
-  background: transparent;
-  padding: 0.4rem 0.2rem;
-  color: var(--accent-ink);
-  font: inherit;
-  cursor: pointer;
-}
 /* Auto found no bag or accessory for this look: a place to choose or add one. */
 .extra-empty {
   display: flex;
@@ -1674,59 +1653,30 @@ a:focus-visible {
   }
 }
 
-/* Welcome page for signed-out visitors: an editorial lookbook */
+/* Welcome page for signed-out visitors: a wardrobe opens and its clothes become one outfit. */
 .welcome-header {
   justify-content: space-between;
   min-height: 3.6rem;
 }
 .welcome {
   max-width: 1240px;
-  padding-bottom: 2rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
   overflow-x: clip;
 }
 .welcome-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   align-items: center;
-  gap: 2.5rem;
-  min-height: calc(100dvh - 10rem);
-}
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 0 0 1.25rem;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
-  animation: rise 0.7s 0.05s both;
-}
-.eyebrow span {
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--cream);
-  padding: 0.25rem 0.6rem;
+  gap: 2rem;
+  min-height: calc(100dvh - 8rem);
 }
 .welcome-text h2 {
-  font-size: clamp(2.6rem, 5.4vw, 4.6rem);
+  font-size: clamp(2.4rem, 4.8vw, 4.1rem);
   font-stretch: 125%;
-  line-height: 0.95;
+  line-height: 0.98;
   letter-spacing: -0.035em;
-  margin-bottom: 1.4rem;
-}
-.welcome-text h2 .line {
-  display: block;
-  overflow: hidden;
-  padding-bottom: 0.06em;
-}
-.welcome-text h2 .line > span {
-  display: inline-block;
-  animation: line-up 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) both;
-}
-.welcome-text h2 .line + .line > span {
-  animation-delay: 0.12s;
+  margin-bottom: 1.2rem;
 }
 .welcome-text h2 em {
   font-style: italic;
@@ -1735,17 +1685,15 @@ a:focus-visible {
   color: var(--accent);
 }
 .welcome-lede {
-  max-width: 29rem;
-  font-size: 1.12rem;
+  max-width: 28rem;
+  font-size: 1.1rem;
   color: var(--muted);
-  margin: 0 0 1.75rem;
-  animation: rise 0.7s 0.3s both;
+  margin: 0 0 1.6rem;
 }
 .welcome-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-  animation: rise 0.7s 0.4s both;
 }
 .welcome-actions .btn {
   min-height: 3.1rem;
@@ -1755,232 +1703,258 @@ a:focus-visible {
 .welcome-actions .btn-accent {
   box-shadow: 0 10px 24px -10px var(--accent);
 }
-
-/* Three look cards in a loose stack. The front one is the look on show; the rest fan out behind. */
-.lookbook {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  animation: rise 0.9s 0.2s both;
-}
-.lookbook-stage {
-  position: relative;
-  width: min(100%, calc((100dvh - 11.5rem) * 0.74));
-  min-width: 15rem;
-  aspect-ratio: 4 / 5.45;
-}
-.look-card {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 22px;
-  background: var(--paper);
-  padding: 7% 7% 0;
-  box-shadow: 0 24px 48px -28px rgb(21 20 15 / 45%);
-  transition:
-    transform 0.8s cubic-bezier(0.2, 0.7, 0.1, 1),
-    opacity 0.8s,
-    filter 0.8s;
-}
-.look-card.place-0 {
-  z-index: 3;
-  transform: rotate(-1.5deg);
-}
-.look-card.place-1 {
-  z-index: 2;
-  transform: translate(9%, -3%) rotate(6deg) scale(0.93);
-  filter: saturate(0.6);
-}
-.look-card.place-2 {
-  z-index: 1;
-  transform: translate(-9%, 1%) rotate(-8deg) scale(0.88);
-  filter: saturate(0.4);
-  opacity: 0.85;
-}
-.look-card .board {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 5;
-}
-.look-card img {
-  position: absolute;
-  height: auto;
-  user-select: none;
-  filter: drop-shadow(0 6px 10px rgb(21 20 15 / 12%));
-}
-/* Each time a card comes to the front, its pieces drop in one after another. */
-.look-card.place-0 img {
-  animation: drop-in 0.75s cubic-bezier(0.2, 0.8, 0.2, 1.15) both;
-  animation-delay: calc(0.15s + var(--i) * 0.09s);
-}
-.look-card figcaption {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: auto;
-  border-top: 1px solid var(--line);
-  padding: 0.75rem 0 0.9rem;
-  font-weight: 700;
-  font-stretch: 112%;
-}
-.look-card figcaption span {
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-.stamp {
-  position: absolute;
-  z-index: 4;
-  right: -5%;
-  bottom: 13%;
-  width: 26%;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: spin 18s linear infinite;
-}
-.stamp text {
-  fill: #fff;
-  font-size: 9.6px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.stamp circle {
-  fill: #fff;
-}
-.lookbook-controls {
-  position: relative;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.lookbook-controls button {
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 0;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-}
-.lookbook-controls button:not(.motion)::before {
-  content: "";
-  display: block;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin: auto;
-  border-radius: 999px;
-  background: var(--line);
-  transition:
-    width 0.3s,
-    background 0.3s;
-}
-.lookbook-controls button.on::before {
-  width: 1.6rem;
-  background: var(--accent);
-}
-.lookbook-controls .motion {
-  width: auto;
-  margin-left: 0.5rem;
-  color: var(--muted);
-  font-size: 0.8rem;
+.welcome-features {
+  margin: 1.4rem 0 0;
+  font-size: 0.88rem;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* The features, between garments, scrolling past like a runway ticker */
-.strip {
-  display: flex;
-  margin: 2.5rem calc(-1 * clamp(1rem, 4vw, 2.5rem)) 0;
-  background: var(--ink);
-  color: var(--cream);
-  overflow: hidden;
-}
-.strip-run {
-  display: flex;
-  flex-shrink: 0;
-  gap: 0;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  animation: ticker 38s linear infinite;
-}
-.strip-run li {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 0.9rem 1.5rem;
-  white-space: nowrap;
-}
-.strip-run span {
-  font-size: clamp(1.1rem, 2.4vw, 1.6rem);
-  font-weight: 750;
-  font-stretch: 125%;
-  letter-spacing: -0.01em;
-}
-.strip-run span::before {
-  content: "✦";
-  margin-right: 1.5rem;
-  color: var(--accent-soft);
-  font-size: 0.8em;
-}
-.strip-run img {
-  height: 3.4rem;
-  width: auto;
-  border-radius: 10px;
-  background: var(--cream);
-  padding: 0.3rem;
+  color: var(--accent-ink);
 }
 .welcome-foot {
-  margin-top: 1.5rem;
   font-size: 0.8rem;
 }
 .welcome-foot a {
   color: var(--muted);
 }
-.still .strip-run,
-.still .stamp {
-  animation-play-state: paused;
+
+/* The scene: everything inside is placed in cqw, so it scales as one picture. */
+.scene {
+  --wood: #262c78;
+  --wood-dark: #141848;
+  --trim: #efe9dc;
+  --brass: #d9c7a7;
+  position: relative;
+  justify-self: center;
+  width: min(100%, calc((100dvh - 9rem) * 100 / 92));
+  min-width: 17rem;
+  aspect-ratio: 100 / 92;
+  container-type: inline-size;
+}
+.wardrobe {
+  position: absolute;
+  left: 4cqw;
+  top: 6cqw;
+  width: 44cqw;
+  height: 80cqw;
+  perspective: 90cqw;
+  animation: wd-rise 0.6s 0.05s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+.wardrobe-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2cqw 2.5cqw rgb(20 24 72 / 25%));
+}
+.wd-wood,
+.wd-crown {
+  fill: var(--wood);
+}
+.wd-inside {
+  fill: var(--wood-dark);
+}
+.wd-shelf {
+  fill: #1d2260;
+}
+.wd-rail {
+  stroke: var(--brass);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.wd-hook {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.wd-line {
+  fill: none;
+  stroke: var(--trim);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+.wardrobe .hanging {
+  position: absolute;
+  height: auto;
+  user-select: none;
+}
+/* The doors cover the inside, then swing open on their hinges. */
+.door {
+  position: absolute;
+  top: 17.5%;
+  width: 40%;
+  height: 69%;
+  background: var(--wood);
+  box-shadow: inset 0 0 0 0.45cqw #1f2566;
+  backface-visibility: visible;
+}
+.door::before {
+  content: "";
+  position: absolute;
+  inset: 7% 12%;
+  border: 0.35cqw solid var(--trim);
+  border-radius: 1.4cqw 1.4cqw 0.4cqw 0.4cqw;
+  opacity: 0.55;
+}
+.door.left {
+  left: 10%;
+  transform-origin: left center;
+  transform: rotateY(-112deg);
+  animation: door-left 1s 0.6s cubic-bezier(0.55, 0, 0.2, 1) both;
+}
+.door.right {
+  left: 50%;
+  transform-origin: right center;
+  transform: rotateY(112deg);
+  animation: door-right 1s 0.6s cubic-bezier(0.55, 0, 0.2, 1) both;
+}
+.knob {
+  position: absolute;
+  top: 50%;
+  width: 1.3cqw;
+  height: 1.3cqw;
+  border-radius: 50%;
+  background: var(--brass);
+}
+.door.left .knob {
+  right: 5%;
+}
+.door.right .knob {
+  left: 5%;
 }
 
-@keyframes line-up {
-  from {
-    transform: translateY(105%);
-  }
+/* The lookbook card the outfit settles on */
+.lookcard {
+  position: absolute;
+  left: 34cqw;
+  top: 8cqw;
+  width: 63cqw;
+  height: 80cqw;
+  transform: rotate(1.5deg);
+  animation: card-in 0.7s 1.35s cubic-bezier(0.2, 0.7, 0.1, 1) both;
 }
-@keyframes rise {
+.lookcard svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.card-paper {
+  fill: #fffdf8;
+  filter: drop-shadow(0 1.2cqw 1.6cqw rgb(20 24 72 / 16%));
+}
+.rack {
+  fill: none;
+  stroke: var(--accent-ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  opacity: 0.8;
+  animation: draw 0.9s 1.6s ease-out both;
+}
+.wheel {
+  fill: var(--accent-ink);
+  opacity: 0.8;
+  animation: fade-in 0.3s 2.3s both;
+}
+.tape {
+  position: absolute;
+  top: -1.6cqw;
+  left: 37%;
+  width: 26%;
+  height: 4.4cqw;
+  background: rgb(217 199 167 / 75%);
+  transform: rotate(-3deg);
+}
+.lookcard p {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: var(--accent-ink);
+  animation: fade-in 0.6s 3s both;
+}
+.card-title {
+  top: 3.6%;
+  font-size: 5.4cqw;
+  line-height: 1;
+}
+.card-note {
+  bottom: 2.6%;
+  font-size: 3.4cqw;
+  opacity: 0.8;
+}
+
+/* Each piece is placed where it ends up. It appears as the doors open, lifts off its hanger
+   and arcs out to its place on the card. */
+.piece {
+  position: absolute;
+  height: auto;
+  user-select: none;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 0.8cqw 1cqw rgb(20 24 72 / 14%));
+  animation:
+    fade-in 0.3s 0.95s both,
+    fly-out 1.2s var(--delay) cubic-bezier(0.55, 0, 0.25, 1) both;
+}
+
+@keyframes wd-rise {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(3cqw);
   }
 }
-@keyframes drop-in {
+@keyframes door-left {
+  from {
+    transform: rotateY(0);
+  }
+}
+@keyframes door-right {
+  from {
+    transform: rotateY(0);
+  }
+}
+@keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(-14%) rotate(-4deg);
+    transform: translate(5cqw, 4cqw) rotate(7deg) scale(0.9);
   }
 }
-@keyframes spin {
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
   to {
-    transform: rotate(360deg);
+    stroke-dashoffset: 0;
   }
 }
-@keyframes ticker {
-  to {
-    transform: translateX(-100%);
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
+@keyframes fly-out {
+  0% {
+    transform: translate(var(--sx), var(--sy)) scale(var(--ss));
+  }
+  18% {
+    transform: translate(var(--sx), calc(var(--sy) - 1.6cqw)) scale(var(--ss));
+  }
+  62% {
+    transform: translate(calc(var(--sx) * 0.3), calc(var(--sy) * 0.3 - 5cqw)) scale(calc(var(--ss) + (1 - var(--ss)) * 0.8)) rotate(var(--turn));
+  }
+  100% {
+    transform: none;
+  }
+}
+/* Reduced motion: no animation, which leaves the finished outfit. */
 @media (prefers-reduced-motion: reduce) {
   .welcome-page *,
   .welcome-page *::before {
     animation: none !important;
-    transition: none !important;
   }
 }
 
@@ -1996,14 +1970,11 @@ a:focus-visible {
 @media (max-width: 860px) {
   .welcome-hero {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+    gap: 1rem;
     min-height: 0;
   }
-  .lookbook-stage {
-    width: min(84%, 21rem);
-  }
-  .strip {
-    margin-top: 1.5rem;
+  .scene {
+    width: min(100%, calc((100dvh - 21rem) * 100 / 92));
   }
 }
 @media (max-width: 700px) {
@@ -2016,25 +1987,25 @@ a:focus-visible {
   .welcome-header h1 {
     text-align: left;
   }
-  .welcome-hero {
-    padding-top: 0.5rem;
-  }
-  .eyebrow {
-    margin-bottom: 0.9rem;
+  .welcome {
+    padding-top: 0.75rem;
   }
   .welcome-text h2 {
-    font-size: clamp(2.5rem, 12.5vw, 3.4rem);
+    font-size: clamp(2.2rem, 11vw, 3rem);
+    margin-bottom: 0.7rem;
   }
   .welcome-lede {
-    font-size: 1.02rem;
-    margin-bottom: 1.25rem;
+    font-size: 1rem;
+    margin-bottom: 1rem;
   }
   .welcome-actions .btn {
     flex: 1;
     min-width: 0;
+    min-height: 3rem;
   }
-  .strip-run img {
-    height: 2.8rem;
+  .welcome-features {
+    margin-top: 0.8rem;
+    font-size: 0.8rem;
   }
 }
 /* Try-On opened from an outfit: the outfit's pieces, with the selected one marked */

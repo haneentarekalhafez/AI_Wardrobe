@@ -14,14 +14,9 @@ const PHOTOS = [
   { name: "White T-shirt", title: "DIY White T-Shirt Refashion", author: "Stacie Stacie Stacie", source: "https://www.flickr.com/photos/35754040@N04/8052454047", ...BYSA },
   { name: "Blue jeans", title: "Levi's 501 Raw's: 22 Months later", author: "carianoff", source: "https://www.flickr.com/photos/20957859@N07/4909034216", ...BYSA },
   { name: "White sneakers", title: "White Sneakers - Coach", author: "ajay_suresh", source: "https://www.flickr.com/photos/83136374@N05/49688016318", ...BY },
-  { name: "Linen shirt", title: "Linen Shirt in Oyster", author: "kellyhogaboom", source: "https://www.flickr.com/photos/11597293@N00/48145980407", ...BYSA },
   { name: "Trench coat", title: "Burberry Trench", author: "GuySie", source: "https://www.flickr.com/photos/76491533@N00/8745876380", ...BYSA },
-  { name: "Gray trousers", title: "Pants", author: "Menswear Market", source: "https://www.flickr.com/photos/85546319@N04/11299668233", ...BY },
-  { name: "Brown oxfords", title: "Calzoleria Toscana Brown", author: "Menswear Market", source: "https://www.flickr.com/photos/85546319@N04/11402236633", ...BY },
   { name: "Red dress", title: "Dressing gown", author: "The Metropolitan Museum of Art", source: "https://www.rawpixel.com/image/12850741/dressing-gown", ...CC0 },
   { name: "Leather handbag", title: "Stylish Brown Leather Handbag Isolated On White Background", author: "personalgraphic.official", source: "https://www.flickr.com/photos/198895458@N04/53097411519", ...CC0 },
-  { name: "Blue tote", title: "Upcycled Tote Bag", author: "DeltaNewsHub", source: "https://www.flickr.com/photos/142938205@N05/28748428697", ...BY },
-  { name: "Black hat", title: "Simplicity Unisex Timelessly Classic Manhattan Fedora Hat", author: "Shopping Guide 7", source: "https://www.flickr.com/photos/185449710@N03/49088852877", ...CC0 },
 ];
 
 export default function CreditsPage() {

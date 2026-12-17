@@ -6,7 +6,7 @@ Intro to AI course project. The app has three tabs:
 2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather.
 3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space.
 
-Signed-out visitors see only a welcome page (a lookbook of example outfits) with **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
+Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit comes together beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
 
 ## Run locally
 
@@ -75,7 +75,7 @@ The models are downloaded on the first upload (about 150 MB for CLIP) and cached
 - **Frontier:** binary min-heap ordered by (cumulative cost, insertion order). Garments are expanded in id order, so equal costs always resolve the same way.
 - **Goal test on removal:** complete outfits leave the queue in order of total cost. The first is optimal, and the search continues until three looks are found or the queue is empty. Every state has one parent, so no look repeats.
 - **Bag and accessory, after the search:** each look gets its own optional bag and accessory (`accessorize`). Every candidate is scored with the same step cost as if added last to that look. It fits when it costs nothing for occasion, style and weather and clashes with at most one of the look's colors. The cheapest fitting piece is chosen, preferring one an earlier look did not get, so alternatives are spread over the three looks. If only one fits it repeats; if none fits the slot stays empty, with a place to choose or add one. **Regenerate** (same preferences) keeps the three looks and moves each to its next fitting bag and accessory.
-- **Auto, None or a chosen piece:** the bag and the accessory each have three choices. **Auto** is the rule above. **None** keeps the slot empty. A **chosen piece** (picked from the list or swiped to) stays in every look, through switching and Regenerate. It is not searched; instead each clothing piece that clashes with it in color costs **+0.5** (`ACCESSORY_CLASH`), half the cost of a clash between clothes, so the search ranks the other pieces around it.
+- **+ Bag and + Accessory:** a slot is off until its chip is tapped, and stays off (through switching looks and Regenerate) until tapped again. When on, it shows a piece that fits the look, as above. Swiping to a specific piece keeps it in every look, through switching and Regenerate, even if it is a weak match. It is not searched; instead each clothing piece that clashes with it in color costs **+0.5** (`ACCESSORY_CLASH`), half the cost of a clash between clothes, so the search ranks the other pieces around it.
 
 | Occasion | Matching styles |
 | --- | --- |
@@ -105,7 +105,7 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 1. Open the site: the welcome page. **Create account**. The wardrobe starts empty.
 2. **+ Add Item** → choose a photo. Background removal and tags start by themselves. Try **Keep original background**, then save.
 3. Add a few more items, then sign in with the same account in a second browser to see the same clothes.
-4. **Outfits**: add **+ Outerwear**, leave **Bag** on **Auto**, and swipe the trousers. Only that piece changes. Choose a bag from the **Bag** list: it stays in every look.
+4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes. Swipe to another bag: it stays in every look.
 5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3** (each look brings its own bag and accessory), press **Regenerate** for other ones, then **Save outfit**. It appears under **Saved outfits** in My Wardrobe, where it can be opened, renamed or deleted.
 6. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
 7. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original**.

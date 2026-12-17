@@ -10,14 +10,9 @@ Resized, background removed. Adapted CC BY-SA images are shared under the same l
 | `top.webp` | [DIY White T-Shirt Refashion](https://www.flickr.com/photos/35754040@N04/8052454047) | Stacie Stacie Stacie | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
 | `trousers.webp` | [Levi's 501 Raw's: 22 Months later](https://www.flickr.com/photos/20957859@N07/4909034216) | carianoff | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
 | `shoes.webp` | [White Sneakers - Coach](https://www.flickr.com/photos/83136374@N05/49688016318) | ajay_suresh | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| `shirt.webp` | [Linen Shirt in Oyster](https://www.flickr.com/photos/11597293@N00/48145980407) | kellyhogaboom | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
 | `trench.webp` | [Burberry Trench](https://www.flickr.com/photos/76491533@N00/8745876380) | GuySie | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
-| `gray-trousers.webp` | [Pants](https://www.flickr.com/photos/85546319@N04/11299668233) | Menswear Market | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| `oxfords.webp` | [Calzoleria Toscana Brown](https://www.flickr.com/photos/85546319@N04/11402236633) | Menswear Market | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `dress.webp` | [Dressing gown](https://www.rawpixel.com/image/12850741/dressing-gown) | The Metropolitan Museum of Art | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `handbag.webp` | [Stylish Brown Leather Handbag Isolated On White Background](https://www.flickr.com/photos/198895458@N04/53097411519) | personalgraphic.official | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `tote.webp` | [Upcycled Tote Bag](https://www.flickr.com/photos/142938205@N05/28748428697) | DeltaNewsHub | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| `hat.webp` | [Simplicity Unisex Timelessly Classic Manhattan Fedora Hat](https://www.flickr.com/photos/185449710@N03/49088852877) | Shopping Guide 7 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 The site's **Credits** page lists the same, plus the software and source code.
 
