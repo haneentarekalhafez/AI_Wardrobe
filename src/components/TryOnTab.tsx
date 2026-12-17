@@ -17,12 +17,15 @@ interface Props {
   /** The outfit's pieces after "Style Me", so the chosen piece can be shown among them. */
   outfit: Garment[] | null;
   onShowOutfit: () => void;
+  /** Keeps a result in the account. Only called when the user taps Save try-on. */
+  onSaveTryOn: (image: Blob, garment: Garment) => Promise<void>;
 }
 
 const OFFLINE = "The try-on couldn't be sent. Check your connection and try again.";
 
-// The person photo and the result live only in this component's memory.
-export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit }: Props) {
+// The person photo lives only in this component's memory. A result is stored only when the
+// user taps Save try-on.
+export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit, onSaveTryOn }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const [person, setPerson] = useState<File | null>(null);
@@ -32,7 +35,7 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit 
   const [working, setWorking] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ image: Blob; garmentName: string } | null>(null);
+  const [result, setResult] = useState<{ image: Blob; garment: Garment; saved: "no" | "saving" | "yes" | "failed" } | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
   const personUrl = useObjectUrl(person);
   const resultUrl = useObjectUrl(result?.image);
@@ -77,7 +80,7 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit 
         headers: { Authorization: `Bearer ${data.session.access_token}` },
       });
       if (res.ok && res.headers.get("content-type")?.startsWith("image/")) {
-        setResult({ image: await res.blob(), garmentName: garment.name });
+        setResult({ image: await res.blob(), garment, saved: "no" });
         setShowOriginal(false);
       } else {
         const kind = ((await res.json().catch(() => null)) as { error?: TryOnError } | null)?.error;
@@ -91,13 +94,26 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit 
     }
   }
 
+  async function save() {
+    if (!result || result.saved === "saving" || result.saved === "yes") return;
+    const current = result;
+    const mark = (saved: "saving" | "yes" | "failed") => setResult((r) => (r === null || r.image !== current.image ? r : { ...r, saved }));
+    mark("saving");
+    try {
+      await onSaveTryOn(current.image, current.garment);
+      mark("yes");
+    } catch {
+      mark("failed");
+    }
+  }
+
   return (
     <div className="tryon">
       <section className="stage" aria-label="Your photo">
         <div className="stage-photo" aria-live="polite">
           {shownResult ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={resultUrl!} alt={`You wearing ${shownResult.garmentName}`} />
+            <img src={resultUrl!} alt={`You wearing ${shownResult.garment.name}`} />
           ) : personUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={personUrl} alt="You" />
@@ -117,7 +133,7 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit 
               {slow ? "Still working. The service is busy." : "Creating your try-on. This takes about a minute."}
             </p>
           )}
-          {shownResult && <p className="stage-label">Wearing {shownResult.garmentName}</p>}
+          {shownResult && <p className="stage-label">Wearing {shownResult.garment.name}</p>}
         </div>
         {person && (
           <div className="stage-tools">
@@ -137,10 +153,25 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit 
                 ))}
               </div>
             )}
+            {result && (
+              <button
+                type="button"
+                className="btn btn-primary btn-small tryon-save"
+                onClick={save}
+                disabled={result.saved === "saving" || result.saved === "yes"}
+              >
+                {result.saved === "yes" ? "Saved to My Wardrobe" : result.saved === "saving" ? "Saving…" : "Save try-on"}
+              </button>
+            )}
             <button type="button" className="link-btn" onClick={choosePhoto} disabled={working}>
               Change photo
             </button>
           </div>
+        )}
+        {result?.saved === "failed" && (
+          <p className="error-text" role="alert">
+            The try-on couldn&apos;t be saved. Check your connection and try again.
+          </p>
         )}
         {photoError && <p className="error-text">{photoError}</p>}
         <input
@@ -261,7 +292,10 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit 
             <button type="button" className="btn btn-accent wide" onClick={generate} disabled={working || !garment.display}>
               {working ? "Creating…" : "Generate try-on"}
             </button>
-            <p className="hint">Your photo is sent to an outside service to create the image. This site doesn&apos;t save it.</p>
+            <p className="hint">
+              Your photo is sent to an outside service to create the image. This site doesn&apos;t save your photo; the result is kept
+              only if you tap Save try-on.
+            </p>
           </div>
         )}
         {garment && !person && (

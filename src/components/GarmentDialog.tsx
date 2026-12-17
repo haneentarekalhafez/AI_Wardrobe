@@ -341,6 +341,13 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
                 </button>
               </div>
             )}
+            {/* Required by the AGPL-3.0 license of the background removal used here. */}
+            <p className="software-note">
+              Background removal by IMG.LY (AGPL-3.0).{" "}
+              <a href="/notices" target="_blank" rel="noreferrer">
+                Software notices and source code
+              </a>
+            </p>
           </div>
 
           <div className="fields-col">

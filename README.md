@@ -4,9 +4,9 @@ Intro to AI course project. The app has three tabs:
 
 1. **My Wardrobe**: browse by category, then by type. Add a photo and the app removes its background and suggests its tags automatically. Tags come from CLIP (`Xenova/clip-vit-base-patch32`, zero-shot image classification) running in the browser.
 2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather.
-3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space.
+3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space. **Save try-on** keeps a result under **Saved try-ons** in My Wardrobe.
 
-Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit comes together beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
+Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit (placeholder illustrations) comes together on a card reading "Organize your wardrobe" and "Save outfits · Try on", beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, saved try-ons, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
 
 ## Run locally
 
@@ -41,7 +41,8 @@ Never add a service-role key or the database password: the app does not need eit
 - **Tables:** `garments`, `saved_looks` and `outfit_state`, each with row level security on `auth.uid() = user_id`.
 - **Photos:** the private bucket `garment-photos`, as `<account>/<garment>/<photo>-original` and `-cutout`. An account reaches only its own folder. The original is never overwritten, so it can always be restored.
 - Every item, saved outfit and outfit in progress is written straight to the signed-in account. Nothing about the wardrobe is kept in the browser, so whatever is added or edited on one device shows on any other device signed in to the same account.
-- **Person photos and try-on results** stay in the page's memory. They are never written to the browser's storage, Supabase or logs, and are gone after a reload.
+- **Person photos** stay in the page's memory. They are never written to the browser's storage, Supabase or logs, and are gone after a reload.
+- **Try-on results** stay in memory too, unless the user taps **Save try-on**. Then only the result image is stored, in the same private bucket under `<account>/try-ons/`, where only that account can read or delete it. The file name carries the garment's id and name and the time it was saved, so no extra table is needed and the bucket's existing rules apply.
 - `npm test` runs the real migration in an in-process Postgres (PGlite) and checks that one account cannot read, change or add to another's data.
 
 ## How the AI parts work
@@ -111,8 +112,8 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes. Swipe to another bag: it stays in every look.
 5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3** (each look brings its own bag and accessory), press **Regenerate** for other ones, then **Save outfit**. It appears under **Saved outfits** in My Wardrobe, where it can be opened, renamed or deleted.
 6. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
-7. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original**.
+7. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original** → **Save try-on**. It appears under **Saved try-ons** in My Wardrobe, where it can be opened or deleted, also from another device.
 
-## Credits
+## Software notices
 
-Models, services and libraries are listed in [CREDITS.md](CREDITS.md).
+Models, services and libraries are listed in [NOTICES.md](NOTICES.md) and on the site's `/notices` page.

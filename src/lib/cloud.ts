@@ -1,8 +1,11 @@
 // The signed-in account's wardrobe: rows in Supabase Postgres, photos in the private
 // `garment-photos` bucket. Access rules live in supabase/migrations.
+//
+// Saved try-ons are images in the same bucket, in the owner's `try-ons` folder, so the
+// bucket's rules keep them private to that account. Each file's name carries its own details.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { forEachLimit, type Garment, type OutfitState, type SavedLook, type WardrobeStore } from "./store.ts";
+import { forEachLimit, newId, type Garment, type OutfitState, type SavedLook, type SavedTryOn, type WardrobeStore } from "./store.ts";
 
 const BUCKET = "garment-photos";
 
@@ -39,6 +42,31 @@ function check<T>({ data, error }: { data: T; error: { message: string } | null 
   return data;
 }
 
+// Base64url, so any garment name fits in a storage path.
+const encode = (text: string) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const decode = (text: string) =>
+  new TextDecoder().decode(Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+
+const TRY_ON_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** Reads a saved try-on's file name: `<id>.<details>.<ext>`. Anything else is skipped. */
+export function parseTryOn(folder: string, file: string): SavedTryOn | null {
+  const [id, details, ext, extra] = file.split(".");
+  if (!id || !details || !ext || extra !== undefined || !Object.values(TRY_ON_TYPES).includes(ext)) return null;
+  try {
+    const { g, n, t } = JSON.parse(decode(details)) as { g: string; n: string; t: number };
+    if (typeof g !== "string" || typeof n !== "string" || typeof t !== "number") return null;
+    return { id, garmentId: g, garmentName: n, createdAt: t, path: `${folder}/${file}` };
+  } catch {
+    return null;
+  }
+}
+
+export function tryOnFileName(id: string, garment: Pick<Garment, "id" | "name">, createdAt: number, type: string) {
+  return `${id}.${encode(JSON.stringify({ g: garment.id, n: garment.name, t: createdAt }))}.${TRY_ON_TYPES[type] ?? "jpg"}`;
+}
+
 const photoPaths = (g: Garment) => Object.values(g.paths ?? {}).filter((p): p is string => !!p);
 
 /** The signed-in user's wardrobe, kept in their Supabase account. */
@@ -48,6 +76,7 @@ export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
   // Photos already fetched or uploaded in this visit, by path.
   const photos = new Map<string, Blob>();
   const bucket = client.storage.from(BUCKET);
+  const tryOnFolder = `${userId}/try-ons`;
 
   async function upload(g: Garment, kind: "original" | "display" | "cutout", blob: Blob) {
     // The same photo always gets the same path, so repeating a failed save or import is safe.
@@ -212,6 +241,28 @@ export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
     async saveOutfit(state) {
       const row = { user_id: userId, state, updated_at: new Date().toISOString() };
       check(await client.from("outfit_state").upsert(row, { onConflict: "user_id" }));
+    },
+
+    async listTryOns() {
+      const files = check(await bucket.list(tryOnFolder, { limit: 1000 })) ?? [];
+      return files
+        .map((f) => parseTryOn(tryOnFolder, f.name))
+        .filter((t): t is SavedTryOn => !!t)
+        .sort((a, b) => b.createdAt - a.createdAt);
+    },
+    async putTryOn(image, garment) {
+      if (!TRY_ON_TYPES[image.type]) throw new Error("Unsupported image type");
+      const createdAt = Date.now();
+      const id = newId().replace(/^g-/, "t-");
+      const path = `${tryOnFolder}/${tryOnFileName(id, garment, createdAt, image.type)}`;
+      check(await bucket.upload(path, image, { contentType: image.type }));
+      photos.set(path, image);
+      return { id, garmentId: garment.id, garmentName: garment.name, createdAt, path };
+    },
+    loadTryOn: (t) => download(t.path),
+    async deleteTryOn(t) {
+      check(await bucket.remove([t.path]));
+      photos.delete(t.path);
     },
   };
 }

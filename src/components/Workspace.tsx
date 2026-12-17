@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CloudStore } from "@/lib/cloud";
-import type { Garment, OutfitState, SavedLook } from "@/lib/store";
+import type { Garment, OutfitState, SavedLook, SavedTryOn } from "@/lib/store";
 import { tryOnPick } from "@/lib/tryon";
 import { GarmentDialog } from "./GarmentDialog";
 import { OutfitsTab, type OutfitsHandle } from "./OutfitsTab";
 import { outfitName, SavedOutfits } from "./SavedOutfits";
+import { SavedTryOns } from "./SavedTryOns";
 import { TryOnTab } from "./TryOnTab";
 import type { TabId } from "./WardrobeApp";
 import { WardrobeTab } from "./WardrobeTab";
@@ -32,6 +33,7 @@ export function Workspace({ store, tab, go }: Props) {
   const [dialog, setDialog] = useState<{ editing: Garment | null } | null>(null);
   const [tryOn, setTryOn] = useState<{ id: string | null; outfit: string[] | null }>({ id: null, outfit: null });
   const [looks, setLooks] = useState<SavedLook[]>([]);
+  const [tryOns, setTryOns] = useState<SavedTryOn[]>([]);
   const outfits = useRef<OutfitsHandle>(null);
   const latest = useRef(0);
 
@@ -51,6 +53,8 @@ export function Workspace({ store, tab, go }: Props) {
       setSaved({ outfit });
       setLooks(looks);
       setLoadError(null);
+      // Separate, so the wardrobe still opens if the saved try-ons can't be listed.
+      store.listTryOns().then(setTryOns, () => {});
     } catch {
       setLoadError(LOAD_ERROR);
       setGarments((g) => g ?? []);
@@ -108,6 +112,24 @@ export function Workspace({ store, tab, go }: Props) {
     }
   }
 
+  async function saveTryOn(image: Blob, garment: Garment) {
+    const saved = await store.putTryOn(image, garment);
+    setTryOns((all) => [saved, ...all]);
+  }
+
+  async function deleteTryOn(t: SavedTryOn) {
+    if (!window.confirm(`Delete this try-on of "${t.garmentName}"?`)) return false;
+    setActionError(null);
+    try {
+      await store.deleteTryOn(t);
+      setTryOns((all) => all.filter((x) => x.id !== t.id));
+      return true;
+    } catch {
+      setActionError("The try-on couldn't be deleted. Check your connection and try again.");
+      return false;
+    }
+  }
+
   return (
     <>
       {/* Every screen stays mounted, so selections and results survive tab changes. */}
@@ -121,6 +143,7 @@ export function Workspace({ store, tab, go }: Props) {
           <WardrobeTab
             savedOutfits={
               garments && (
+                <>
                 <SavedOutfits
                   looks={looks}
                   garments={garments}
@@ -131,6 +154,8 @@ export function Workspace({ store, tab, go }: Props) {
                   onRename={renameLook}
                   onDelete={deleteLook}
                 />
+                <SavedTryOns tryOns={tryOns} store={store} onDelete={deleteTryOn} />
+                </>
               )
             }
             garments={garments}
@@ -168,6 +193,7 @@ export function Workspace({ store, tab, go }: Props) {
             onSelect={(id) => setTryOn((t) => ({ ...t, id }))}
             outfit={tryOn.outfit && garments ? tryOn.outfit.flatMap((id) => garments.find((g) => g.id === id) ?? []) : null}
             onShowOutfit={() => go("outfit")}
+            onSaveTryOn={saveTryOn}
           />
         </section>
       </main>

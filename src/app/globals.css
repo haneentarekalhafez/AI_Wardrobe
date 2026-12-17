@@ -1135,9 +1135,10 @@ main h2 {
 }
 .stage-tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.75rem 1.25rem;
   margin-top: 0.75rem;
   min-height: 2.75rem;
 }
@@ -1622,6 +1623,56 @@ a:focus-visible {
   padding: 0.35rem 0.5rem;
   font-weight: 600;
 }
+/* Saved try-ons, next to the saved outfits */
+.tryon-thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border: 0;
+  border-radius: 18px;
+  background: var(--tile);
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.tryon-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tryon-card .card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.tryon-card .card-text small {
+  font-size: 0.78rem;
+}
+.tryon-viewer {
+  width: min(34rem, calc(100vw - 2rem));
+}
+.tryon-view-photo {
+  display: grid;
+  place-items: center;
+  background: var(--tile);
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 12rem;
+}
+.tryon-view-photo img {
+  display: block;
+  width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+}
+.tryon-viewer .dialog-foot > .muted {
+  margin-right: auto;
+}
+.danger-text {
+  color: var(--danger);
+}
 .canvas-save {
   display: flex;
   flex-direction: column;
@@ -1702,18 +1753,6 @@ a:focus-visible {
 }
 .welcome-actions .btn-accent {
   box-shadow: 0 10px 24px -10px var(--accent);
-}
-.welcome-features {
-  margin: 1.4rem 0 0;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--accent-ink);
-}
-.welcome-foot {
-  font-size: 0.8rem;
-}
-.welcome-foot a {
-  color: var(--muted);
 }
 
 /* The scene: everything inside is placed in cqw, so it scales as one picture. */
@@ -1879,7 +1918,7 @@ a:focus-visible {
 }
 .card-title {
   top: 3.6%;
-  font-size: 5.4cqw;
+  font-size: 5cqw;
   line-height: 1;
 }
 .card-note {
@@ -1958,13 +1997,21 @@ a:focus-visible {
   }
 }
 
-.credits-page {
+.software-note {
+  margin-top: 0.75rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.software-note a {
+  color: inherit;
+}
+.notices-page {
   max-width: 46rem;
 }
-.credits-page h3 {
+.notices-page h3 {
   margin-top: 1.75rem;
 }
-.credits-page li {
+.notices-page li {
   margin-bottom: 0.35rem;
 }
 @media (max-width: 860px) {
@@ -2002,10 +2049,6 @@ a:focus-visible {
     flex: 1;
     min-width: 0;
     min-height: 3rem;
-  }
-  .welcome-features {
-    margin-top: 0.8rem;
-    font-size: 0.8rem;
   }
 }
 /* Try-On opened from an outfit: the outfit's pieces, with the selected one marked */

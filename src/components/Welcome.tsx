@@ -1,5 +1,4 @@
 import { Caveat } from "next/font/google";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { AuthMode } from "./AccountDialog";
 
@@ -29,7 +28,8 @@ interface Piece {
   turn: number;
 }
 
-// Decorative example garments from /public/welcome (credited on /credits). Never anyone's wardrobe.
+// Decorative placeholder illustrations from /public/welcome, drawn for this page. Never anyone's wardrobe.
+// To use real garment photos, add cutouts to /public/welcome and change FILE_TYPE.
 // A classic, easy-to-wear set, so it reads as a starting point rather than one taste.
 const OUTFIT: Piece[] = [
   { file: "jacket", from: { x: 16.6, y: 25.6, w: 7.8 }, to: { x: 40.5, y: 20, w: 20 }, delay: 1.55, turn: -6 },
@@ -45,6 +45,9 @@ const STAYING = [
 ];
 // Hanger hooks along the rail, in wardrobe units (0 to 440 wide).
 const HOOKS = [86, 165, 244, 315, 371];
+
+const FILE_TYPE = "svg";
+const src = (file: string) => `/welcome/${file}.${FILE_TYPE}`;
 
 const at = ({ x, y, w }: Box) => ({ left: `${x}cqw`, top: `${y}cqw`, width: `${w}cqw` });
 
@@ -96,7 +99,6 @@ export function Welcome({ available, onAuth }: Props) {
             ) : (
               <p className="muted">Accounts are not available yet. Please check back soon.</p>
             )}
-            <p className="welcome-features">Organize your wardrobe · Save outfits · Try on a garment</p>
           </div>
 
           <div
@@ -122,7 +124,7 @@ export function Welcome({ available, onAuth }: Props) {
               </svg>
               {STAYING.map((p) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={p.file} className="hanging" src={`/welcome/${p.file}.webp`} alt="" draggable={false} style={at({ x: p.x - 4, y: p.y - 6, w: p.w })} />
+                <img key={p.file} className="hanging" src={src(p.file)} alt="" draggable={false} style={at({ x: p.x - 4, y: p.y - 6, w: p.w })} />
               ))}
               <div className="door left">
                 <span className="knob" />
@@ -142,8 +144,8 @@ export function Welcome({ available, onAuth }: Props) {
                 <circle className="wheel" cx="584" cy="712" r="11" />
               </svg>
               <span className="tape" />
-              <p className={`card-title ${hand.className}`}>the everyday edit</p>
-              <p className={`card-note ${hand.className}`}>easy layers, on repeat</p>
+              <p className={`card-title ${hand.className}`}>Organize your wardrobe</p>
+              <p className={`card-note ${hand.className}`}>Save outfits · Try on</p>
             </div>
 
             {OUTFIT.map((p, i) => (
@@ -151,7 +153,7 @@ export function Welcome({ available, onAuth }: Props) {
               <img
                 key={p.file}
                 className={`piece piece-${p.file}`}
-                src={`/welcome/${p.file}.webp`}
+                src={src(p.file)}
                 alt=""
                 draggable={false}
                 style={
@@ -170,9 +172,6 @@ export function Welcome({ available, onAuth }: Props) {
           </div>
         </section>
 
-        <footer className="welcome-foot">
-          <Link href="/credits">Credits</Link>
-        </footer>
       </main>
     </div>
   );

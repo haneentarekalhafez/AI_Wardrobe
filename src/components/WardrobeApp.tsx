@@ -104,9 +104,6 @@ function SignedIn({ account }: { account: Account }) {
           {menuOpen && (
             <div className="account-pop">
               <p className="muted">{account.email}</p>
-              <p>
-                <a href="/credits">Credits and source code</a>
-              </p>
               <button
                 type="button"
                 className="btn btn-ghost wide"

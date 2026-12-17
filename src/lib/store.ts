@@ -1,5 +1,4 @@
-// What the app needs from a place that keeps a wardrobe. Two places implement it:
-// this browser (db.ts) and the signed-in account (cloud.ts).
+// What the app needs from a place that keeps a wardrobe. The signed-in account (cloud.ts) implements it.
 
 import type { Category, Color, Formality, Pattern, SavedType, Slot, Style, Weather } from "./labels.ts";
 import type { OutfitType, Preferences, SearchOptions } from "./ucs.ts";
@@ -44,11 +43,21 @@ export interface SavedLook {
   createdAt: number;
 }
 
-/** The outfit being built, so it can be continued later or on another device. */
+/** A try-on result the user chose to keep. The photo of the person is never stored. */
+export interface SavedTryOn {
+  id: string;
+  /** The garment tried on, kept by name so the result still makes sense if the item is deleted. */
+  garmentId: string;
+  garmentName: string;
+  createdAt: number;
+  path: string;
+}
+
 export function newId() {
   return `g-${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
 }
 
+/** The outfit being built, so it can be continued later or on another device. */
 export interface OutfitState {
   prefs: Preferences;
   outfitType: OutfitType;
@@ -80,6 +89,11 @@ export interface WardrobeStore {
   deleteLook(id: string): Promise<void>;
   loadOutfit(): Promise<OutfitState | null>;
   saveOutfit(state: OutfitState): Promise<void>;
+  /** Newest first. */
+  listTryOns(): Promise<SavedTryOn[]>;
+  putTryOn(image: Blob, garment: Pick<Garment, "id" | "name">): Promise<SavedTryOn>;
+  loadTryOn(t: SavedTryOn): Promise<Blob>;
+  deleteTryOn(t: SavedTryOn): Promise<void>;
 }
 
 /** Runs `job` for every item, a few at a time. Returns the items that failed. */
