@@ -21,10 +21,9 @@ import {
   type Style,
 } from "@/lib/labels";
 import { finishAfterSave, makeCutout, unfinishedCutout } from "@/lib/cutout";
-import { newId } from "@/lib/db";
 import { ALL_FIELDS, EMPTY_FORM, applySuggestion, changeCategory, clearUntouched, withTypeDefaults, type Field, type FormValues } from "@/lib/formLogic";
 import { ACCEPT_ATTR, checkImageFile, resizeImage } from "@/lib/images";
-import type { Garment, WardrobeStore } from "@/lib/store";
+import { newId, type Garment, type WardrobeStore } from "@/lib/store";
 import { suggestTags, type LoadProgress, type TagSuggestion } from "@/lib/tagger";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
@@ -227,7 +226,7 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
       // Saved before the cutout was ready: add it afterwards, touching nothing else.
       if (job && id) finishAfterSave(store, garment.id, id, job, onLateCutout);
     } catch {
-      setSaveError("This couldn't be saved. " + (store.key === "device" ? "Your browser's storage may be full or blocked." : "Check your connection and try again."));
+      setSaveError("This couldn't be saved. Check your connection and try again.");
       setSaving(false);
     }
   }

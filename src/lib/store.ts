@@ -31,7 +31,7 @@ export interface Garment {
   /** Identifies the uploaded photo, so a late cutout is never attached to a different one. */
   photoId?: string;
   createdAt: number;
-  /** Where an account's photos are stored. Not set on this device's items. */
+  /** Where the photos are stored in the account. */
   paths?: { original: string; display?: string; cutout?: string };
 }
 
@@ -45,13 +45,18 @@ export interface SavedLook {
 }
 
 /** The outfit being built, so it can be continued later or on another device. */
+export function newId() {
+  return `g-${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
+}
+
 export interface OutfitState {
   prefs: Preferences;
   outfitType: OutfitType;
   shown: Partial<Record<Slot, boolean>>;
   picked: Partial<Record<Slot, string>>;
   /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
-  suggestion: { options: SearchOptions; index: number } | null;
+  /** `round` counts Regenerate presses, which change the bag and accessory. */
+  suggestion: { options: SearchOptions; index: number; round?: number } | null;
 }
 
 export interface WardrobeStore {

@@ -41,10 +41,8 @@ function check<T>({ data, error }: { data: T; error: { message: string } | null 
 
 const photoPaths = (g: Garment) => Object.values(g.paths ?? {}).filter((p): p is string => !!p);
 
-export interface CloudStore extends WardrobeStore {
-  /** Adds a garment from this device. An item that is already in the account is left alone. */
-  importGarment(g: Garment): Promise<void>;
-}
+/** The signed-in user's wardrobe, kept in their Supabase account. */
+export type CloudStore = WardrobeStore;
 
 export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
   // Photos already fetched or uploaded in this visit, by path.
@@ -151,11 +149,6 @@ export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
       if (!previous || previous.photoId === g.photoId) return;
       const kept = [row.original_path, row.display_path, row.cutout_path];
       await removePhotos(photoPaths(previous).filter((p) => !kept.includes(p)));
-    },
-
-    async importGarment(g) {
-      const row = await toRow({ ...g, paths: undefined });
-      check(await client.from("garments").upsert(row, { onConflict: "user_id,id", ignoreDuplicates: true }));
     },
 
     async deleteGarment(g) {

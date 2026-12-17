@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { newId } from "@/lib/db";
 import { CATEGORY_LABEL, OCCASIONS, SLOT_LABEL, STYLES, WEATHERS, slotOf, typeGroup, typePlural, type Slot } from "@/lib/labels";
-import type { Garment, OutfitState, SavedLook, WardrobeStore } from "@/lib/store";
+import { newId, type Garment, type OutfitState, type SavedLook, type WardrobeStore } from "@/lib/store";
 import {
+  accessorize,
   bestSwaps,
   summarize,
   uniformCostSearch,
@@ -49,11 +49,27 @@ const toSearch = (garments: Garment[]): SearchGarment[] =>
 interface Run {
   options: SearchOptions;
   result: SearchResult;
+  /** How many times Regenerate was pressed for these looks. */
+  round: number;
+  /** Each look's fitting bags and accessories, the chosen one first. */
+  extras: Record<ExtraSlot, string[][]>;
   /** What the result was based on, to tell when it is out of date. */
   signature: string;
 }
 
 type PerSlot<T> = Partial<Record<Slot, T>>;
+type ExtraSlot = "Bag" | "Extra";
+const EXTRAS: ExtraSlot[] = ["Bag", "Extra"];
+
+/** The search, then a bag and an accessory chosen for each look it found. */
+function search(garments: Garment[], options: SearchOptions, round: number): Omit<Run, "signature"> {
+  const result = uniformCostSearch(toSearch(garments), options);
+  const looks = result.ok ? result.looks : [];
+  const extras = Object.fromEntries(
+    EXTRAS.map((slot) => [slot, accessorize(looks, toSearch(garments.filter((g) => slotOf(g) === slot)), options, round)]),
+  ) as Run["extras"];
+  return { options, result, round, extras };
+}
 
 export interface OutfitsHandle {
   /** Shows a saved outfit on the canvas. */
@@ -76,14 +92,16 @@ function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOp
   return best;
 }
 
+/** The bag and accessory rows of a look list only the pieces that fit it. */
+const extrasBest = (run: Run, i: number): PerSlot<string[]> => Object.fromEntries(EXTRAS.map((s) => [s, run.extras[s][i] ?? []]));
+
 /** Runs the suggestion again that was being browsed when the outfit was saved. */
 function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   if (!initial?.suggestion) return null;
-  const { options, index } = initial.suggestion;
-  const result = uniformCostSearch(toSearch(garments), options);
-  if (!result.ok || !result.looks[index]) return null;
-  const run: Run = { options, result, signature: signatureOf(options, garments) };
-  return { run, index, best: bestFor(result.looks[index].outfit, garments, options) };
+  const { options, index, round = 0 } = initial.suggestion;
+  const run: Run = { ...search(garments, options, round), signature: signatureOf(options, garments) };
+  if (!run.result.ok || !run.result.looks[index]) return null;
+  return { run, index, best: { ...bestFor(run.result.looks[index].outfit, garments, options), ...extrasBest(run, index) } };
 }
 
 export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, ref, onAdd, onStyleMe }: Props) {
@@ -104,7 +122,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     outfitType,
     shown,
     picked,
-    suggestion: run?.result.ok ? { options: run.options, index: lookIndex } : null,
+    suggestion: run?.result.ok ? { options: run.options, index: lookIndex, round: run.round } : null,
   } satisfies OutfitState);
   const stored = useRef(progress);
   useEffect(() => {
@@ -143,28 +161,43 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const coreIds = [...rows, ...coat].map((s) => pieceIn(s)?.id);
   const customized = !!look && (coreIds.length !== look.outfit.length || look.outfit.some((g) => !coreIds.includes(g.id)));
 
-  function showLook(result: SearchResult, options: SearchOptions, i: number) {
+  function showLook(next: Run, i: number) {
+    const { result, options } = next;
     if (!result.ok) return;
     const { outfit } = result.looks[i];
     const nextPicked: PerSlot<string> = {};
     const nextFilters: PerSlot<string> = {};
+    const nextShown: PerSlot<boolean> = { Outerwear: options.outerwear };
     for (const g of outfit) {
       nextPicked[g.category as Slot] = g.id;
       nextFilters[g.category as Slot] = "best";
     }
+    // Each look brings its own bag and accessory, or none when nothing in the wardrobe fits it.
+    for (const slot of EXTRAS) {
+      const [chosen] = next.extras[slot][i] ?? [];
+      nextShown[slot] = !!chosen;
+      if (chosen) {
+        nextPicked[slot] = chosen;
+        nextFilters[slot] = "best";
+      }
+    }
     setPicked((p) => ({ ...p, ...nextPicked }));
-    setBest(bestFor(outfit, garments, options));
+    setBest({ ...bestFor(outfit, garments, options), ...extrasBest(next, i) });
     setFilters((f) => ({ ...f, ...nextFilters }));
     setOutfitType(options.outfitType);
-    setShown((s) => ({ ...s, Outerwear: options.outerwear }));
+    setShown((s) => ({ ...s, ...nextShown }));
     setLookIndex(i);
   }
 
+  // Unchanged preferences and wardrobe: the same looks, with the next bags and accessories.
+  const regenerate =
+    !!run?.result.ok && run.signature === signature && run.options.outfitType === outfitType && run.options.outerwear === !!shown.Outerwear;
+
   function suggest() {
     const options: SearchOptions = { ...prefs, outfitType, outerwear: !!shown.Outerwear };
-    const result = uniformCostSearch(toSearch(garments), options);
-    setRun({ options, result, signature });
-    showLook(result, options, 0);
+    const next: Run = { ...search(garments, options, regenerate ? run!.round + 1 : 0), signature };
+    setRun(next);
+    showLook(next, 0);
   }
 
   async function saveLook() {
@@ -260,7 +293,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
             </label>
           ))}
           <button type="button" className="btn btn-accent" onClick={suggest}>
-            Suggest looks
+            {regenerate ? "Regenerate" : "Suggest looks"}
           </button>
         </div>
         {run && run.signature !== signature && <p className="hint">Something changed. Press Suggest looks to update.</p>}
@@ -285,7 +318,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
                 type="button"
                 aria-label="Previous look"
                 disabled={lookIndex === 0}
-                onClick={() => showLook(run.result, run.options, lookIndex - 1)}
+                onClick={() => showLook(run, lookIndex - 1)}
               >
                 ‹
               </button>
@@ -296,7 +329,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
                 type="button"
                 aria-label="Next look"
                 disabled={lookIndex === looks.length - 1}
-                onClick={() => showLook(run.result, run.options, lookIndex + 1)}
+                onClick={() => showLook(run, lookIndex + 1)}
               >
                 ›
               </button>
@@ -361,7 +394,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
             {customized ? (
               <>
                 <span className="badge">Customized</span> You changed look {lookIndex + 1}.{" "}
-                <button type="button" className="link-btn" onClick={() => showLook(run.result, run.options, lookIndex)}>
+                <button type="button" className="link-btn" onClick={() => showLook(run, lookIndex)}>
                   Bring it back
                 </button>
               </>

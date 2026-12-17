@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CloudStore } from "@/lib/cloud";
-import { importFromDevice, itemsToImport, type DeviceItems } from "@/lib/importDevice";
 import type { Garment, OutfitState, SavedLook } from "@/lib/store";
 import { tryOnPick } from "@/lib/tryon";
 import { GarmentDialog } from "./GarmentDialog";
@@ -24,7 +23,7 @@ interface Saved {
 
 const LOAD_ERROR = "Your wardrobe couldn't be loaded. Check your connection and try again.";
 
-/** One account's wardrobe: the three screens, the item form and the import from this device. */
+/** One account's wardrobe: the three screens, and the item form. Everything is saved to the account. */
 export function Workspace({ store, tab, go }: Props) {
   const [garments, setGarments] = useState<Garment[] | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -32,10 +31,6 @@ export function Workspace({ store, tab, go }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ editing: Garment | null } | null>(null);
   const [tryOn, setTryOn] = useState<{ id: string | null; outfit: string[] | null }>({ id: null, outfit: null });
-  const [offer, setOffer] = useState<DeviceItems | null>(null);
-  const [importing, setImporting] = useState<{ finished: number } | null>(null);
-  const [importNote, setImportNote] = useState<string | null>(null);
-  const [resets, setResets] = useState(0);
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const outfits = useRef<OutfitsHandle>(null);
   const latest = useRef(0);
@@ -52,12 +47,10 @@ export function Workspace({ store, tab, go }: Props) {
 
   const load = useCallback(async () => {
     try {
-      const [list, looks, outfit] = await Promise.all([refresh(), store.listLooks(), store.loadOutfit()]);
+      const [, looks, outfit] = await Promise.all([refresh(), store.listLooks(), store.loadOutfit()]);
       setSaved({ outfit });
       setLooks(looks);
       setLoadError(null);
-      // This browser's storage may be blocked. The account works without it.
-      setOffer(await itemsToImport(store.key, list).catch(() => null));
     } catch {
       setLoadError(LOAD_ERROR);
       setGarments((g) => g ?? []);
@@ -115,48 +108,11 @@ export function Workspace({ store, tab, go }: Props) {
     }
   }
 
-  async function runImport() {
-    if (!offer || importing) return;
-    setImportNote(null);
-    setImporting({ finished: 0 });
-    let failed = 1;
-    try {
-      failed = await importFromDevice(store, offer, (finished) => setImporting({ finished }));
-    } catch {}
-    setImporting(null);
-    if (failed) setImportNote("Some items couldn't be imported. They're still saved on this device. Try again when you're online.");
-    // Reads everything again: what arrived is shown, and only what is left is offered.
-    await load();
-    setResets((n) => n + 1);
-  }
-
-  const waiting = offer ? offer.garments.length || offer.looks.length : 0;
-
   return (
     <>
       {/* Every screen stays mounted, so selections and results survive tab changes. */}
       <main>
         <section hidden={tab !== "wardrobe"} aria-label="My Wardrobe">
-          {waiting > 0 && offer && (
-            <div className="import-offer" role="status">
-              <p>
-                <strong>
-                  {offer.garments.length > 0
-                    ? `${offer.garments.length} ${offer.garments.length === 1 ? "item is" : "items are"} saved only on this device.`
-                    : "You have looks saved only on this device."}
-                </strong>{" "}
-                {importNote ?? "Add them to your account to use them anywhere."}
-              </p>
-              <button type="button" className="btn btn-primary" onClick={runImport} disabled={!!importing}>
-                {importing ? `Importing ${importing.finished} of ${offer.garments.length}…` : "Import this device's wardrobe"}
-              </button>
-              {!importing && (
-                <button type="button" className="link-btn" onClick={() => setOffer(null)}>
-                  Not now
-                </button>
-              )}
-            </div>
-          )}
           {actionError && (
             <p className="error-text" role="alert">
               {actionError}
@@ -188,7 +144,6 @@ export function Workspace({ store, tab, go }: Props) {
         <section hidden={tab !== "outfit"} aria-label="Outfits">
           {garments && saved ? (
             <OutfitsTab
-              key={resets}
               garments={garments}
               store={store}
               initial={saved.outfit}

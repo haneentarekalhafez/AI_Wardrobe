@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
+import { accessorize, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
 import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
 import { tryOnPick } from "./tryon.ts";
 
@@ -195,4 +195,36 @@ test("explanations come from the breakdown", () => {
 test("Style Me carries the outfit's exact top, or its one-piece", () => {
   assert.equal(tryOnPick(run({ occasion: "Formal event", outerwear: true }).outfit)?.id, "b-navy-shirt");
   assert.equal(tryOnPick(run({ outfitType: "one-piece", outerwear: true }).outfit)?.id, "red-dress");
+});
+
+test("each look gets its own fitting bag, varied across looks and by round", () => {
+  const items = [
+    g("t1", "Top", "White", ["Casual"]),
+    g("t2", "Top", "Black", ["Casual"]),
+    g("t3", "Top", "Gray", ["Casual"]),
+    g("b1", "Bottom", "Blue", ["Casual"]),
+    g("s1", "Shoes", "White", ["Casual"]),
+  ];
+  const bags = [g("bag-black", "Accessory", "Black", ["Casual"]), g("bag-tan", "Accessory", "Beige", ["Casual"]), g("bag-gown", "Accessory", "Pink", ["Elegant"])];
+  const o = opts({ occasion: "Everyday" });
+  const r = uniformCostSearch(items, o);
+  assert.ok(r.ok);
+  assert.equal(r.looks.length, 3);
+  const first = accessorize(r.looks, bags, o);
+  // The elegant bag does not suit everyday wear, so it is never offered.
+  assert.ok(first.every((l) => !l.includes("bag-gown")));
+  // Two bags fit, so the first two looks get different ones and the third repeats one.
+  assert.notEqual(first[0][0], first[1][0]);
+  assert.ok(["bag-black", "bag-tan"].includes(first[2][0]));
+  // The next round moves every look on to another fitting bag.
+  const next = accessorize(r.looks, bags, o, 1);
+  next.forEach((l, i) => assert.notEqual(l[0], first[i][0]));
+});
+
+test("a single fitting accessory repeats, and none leaves the slot empty", () => {
+  const r = uniformCostSearch(wardrobe, opts({ occasion: "Formal event" }));
+  assert.ok(r.ok);
+  const one = accessorize(r.looks, [g("pearls", "Accessory", "White", ["Elegant", "Dressy"]), g("cap", "Accessory", "Red", ["Sporty"])], opts({ occasion: "Formal event" }));
+  assert.deepEqual(one.map((l) => l[0]), r.looks.map(() => "pearls"));
+  assert.deepEqual(accessorize(r.looks, [g("cap", "Accessory", "Red", ["Sporty"])], opts({ occasion: "Formal event" })), r.looks.map(() => []));
 });

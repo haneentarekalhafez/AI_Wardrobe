@@ -229,6 +229,38 @@ export function bestSwaps(outfit: SearchGarment[], index: number, garments: Sear
     .map((x) => x.g);
 }
 
+/**
+ * Whether an optional piece (a bag or another accessory) fits a finished look: it suits every
+ * selected preference and clashes in color with at most one of the look's pieces.
+ */
+export const fitsLook = (b: StepBreakdown) =>
+  b.occasionCost + b.styleCost + b.weatherCost === 0 && b.colorCosts.filter((c) => c.cost > 0).length <= 1;
+
+/**
+ * Picks one optional piece for each look, after the search has ranked the looks.
+ * Candidates are scored with the same step cost as the search, as if added last to the look;
+ * only those that fit are kept, cheapest first. A look prefers a piece no earlier look got,
+ * so suitable alternatives are spread over the looks, and one that fits can still repeat.
+ * `round` starts each look's choice further down its list, so Regenerate shows the next one.
+ * Returns, for each look, the fitting ids with the chosen one first; an empty list leaves the slot empty.
+ */
+export function accessorize(looks: Look[], candidates: SearchGarment[], p: Preferences, round = 0): string[][] {
+  const used = new Map<string, number>();
+  return looks.map(({ outfit }) => {
+    const ranked = [...candidates]
+      .sort(byId)
+      .map((g) => ({ g, b: stepCost(outfit, g, p) }))
+      .filter((x) => fitsLook(x.b))
+      .sort((a, b) => a.b.stepCost - b.b.stepCost);
+    if (!ranked.length) return [];
+    const turned = ranked.map((_, k) => ranked[(k + round) % ranked.length].g);
+    // Stable sort: among pieces worn equally often, the turned order decides.
+    const order = [...turned].sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0));
+    used.set(order[0].id, (used.get(order[0].id) ?? 0) + 1);
+    return order.map((g) => g.id);
+  });
+}
+
 const list = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
