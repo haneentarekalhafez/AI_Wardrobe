@@ -28,11 +28,7 @@ interface Props {
   onStyleMe: (outfit: Garment[]) => void;
 }
 
-const OPTIONAL = [
-  { slot: "Outerwear", label: "Outerwear" },
-  { slot: "Bag", label: "Bag" },
-  { slot: "Extra", label: "Accessory" },
-] as const;
+const EXTRA_LABEL = { Bag: { one: "bag", plural: "bags" }, Extra: { one: "accessory", plural: "accessories" } } as const;
 const PREFERENCES = [
   { key: "occasion", label: "Occasion", values: OCCASIONS },
   { key: "style", label: "Preferred style", values: STYLES },
@@ -60,6 +56,16 @@ interface Run {
 type PerSlot<T> = Partial<Record<Slot, T>>;
 type ExtraSlot = "Bag" | "Extra";
 const EXTRAS: ExtraSlot[] = ["Bag", "Extra"];
+/** "auto": suggested for each look. "none": left empty. Otherwise the id of the piece the user chose. */
+type ExtraMode = "auto" | "none" | (string & {});
+const isPinned = (mode: ExtraMode) => mode !== "auto" && mode !== "none";
+
+/** Earlier saves kept the bag and accessory as "shown" and "picked"; those become chosen pieces. */
+function initialModes(initial: OutfitState | null): Record<ExtraSlot, ExtraMode> {
+  const mode = (slot: ExtraSlot): ExtraMode =>
+    initial?.extras?.[slot] ?? (initial?.shown?.[slot] && initial.picked?.[slot] ? initial.picked[slot]! : "auto");
+  return { Bag: mode("Bag"), Extra: mode("Extra") };
+}
 
 /** The search, then a bag and an accessory chosen for each look it found. */
 function search(garments: Garment[], options: SearchOptions, round: number): Omit<Run, "signature"> {
@@ -78,8 +84,8 @@ export interface OutfitsHandle {
 
 const newLook = (outfitType: OutfitType, pieces: SavedLook["pieces"]): SavedLook => ({ id: newId(), outfitType, pieces, createdAt: Date.now() });
 
-const signatureOf = ({ occasion, style, weather }: Preferences, garments: Garment[]) =>
-  JSON.stringify([occasion, style, weather, toSearch(garments)]);
+const signatureOf = ({ occasion, style, weather }: Preferences, garments: Garment[], pins: string[]) =>
+  JSON.stringify([occasion, style, weather, pins, toSearch(garments)]);
 
 /** Alternatives for each piece of a look, with the chosen piece between its two closest ones. */
 function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOptions) {
@@ -92,16 +98,14 @@ function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOp
   return best;
 }
 
-/** The bag and accessory rows of a look list only the pieces that fit it. */
-const extrasBest = (run: Run, i: number): PerSlot<string[]> => Object.fromEntries(EXTRAS.map((s) => [s, run.extras[s][i] ?? []]));
-
 /** Runs the suggestion again that was being browsed when the outfit was saved. */
 function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   if (!initial?.suggestion) return null;
   const { options, index, round = 0 } = initial.suggestion;
-  const run: Run = { ...search(garments, options, round), signature: signatureOf(options, garments) };
+  const pins = (options.accessories ?? []).map((a) => a.id);
+  const run: Run = { ...search(garments, options, round), signature: signatureOf(options, garments, pins) };
   if (!run.result.ok || !run.result.looks[index]) return null;
-  return { run, index, best: { ...bestFor(run.result.looks[index].outfit, garments, options), ...extrasBest(run, index) } };
+  return { run, index, best: bestFor(run.result.looks[index].outfit, garments, options) };
 }
 
 export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, ref, onAdd, onStyleMe }: Props) {
@@ -110,6 +114,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const [outfitType, setOutfitType] = useState<OutfitType>(initial?.outfitType ?? "separates");
   const [shown, setShown] = useState<PerSlot<boolean>>(initial?.shown ?? {});
   const [picked, setPicked] = useState<PerSlot<string>>(initial?.picked ?? {});
+  const [extraMode, setExtraMode] = useState<Record<ExtraSlot, ExtraMode>>(() => initialModes(initial));
   const [filters, setFilters] = useState<PerSlot<string>>({});
   const [best, setBest] = useState<PerSlot<string[]>>(restored?.best ?? {});
   const [run, setRun] = useState<Run | null>(restored?.run ?? null);
@@ -122,6 +127,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     outfitType,
     shown,
     picked,
+    extras: extraMode,
     suggestion: run?.result.ok ? { options: run.options, index: lookIndex, round: run.round } : null,
   } satisfies OutfitState);
   const stored = useRef(progress);
@@ -145,21 +151,45 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   }, [progress, store]);
 
   const inSlot = (slot: Slot) => garments.filter((g) => slotOf(g) === slot);
-  const pieceIn = (slot: Slot) => {
+  const corePiece = (slot: Slot) => {
     const items = inSlot(slot);
     return items.find((g) => g.id === picked[slot]) ?? items[0];
   };
   const rows: Slot[] = [...(outfitType === "one-piece" ? (["One-piece"] as const) : (["Top", "Bottom"] as const)), "Shoes"];
-  const side = (["Extra", "Bag"] as const).filter((s) => shown[s]);
   const coat = shown.Outerwear ? (["Outerwear"] as const) : [];
-  const worn: Slot[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
-  const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
+  const core = [...rows, ...coat].map(corePiece).filter((g): g is Garment => !!g);
 
-  const signature = signatureOf(prefs, garments);
+  // A chosen bag or accessory stays in every look; one deleted from the wardrobe falls back to Auto.
+  const pinnedIn = (slot: ExtraSlot) => (isPinned(extraMode[slot]) ? inSlot(slot).find((g) => g.id === extraMode[slot]) : undefined);
+  const pinned = EXTRAS.flatMap((slot) => pinnedIn(slot) ?? []);
+  const modeOf = (slot: ExtraSlot): ExtraMode => (isPinned(extraMode[slot]) && !pinnedIn(slot) ? "auto" : extraMode[slot]);
+
+  const signature = signatureOf(prefs, garments, pinned.map((g) => g.id));
   const looks = run?.result.ok ? run.result.looks : [];
   const look = looks[lookIndex];
-  const coreIds = [...rows, ...coat].map((s) => pieceIn(s)?.id);
+  const coreIds = core.map((g) => g.id);
   const customized = !!look && (coreIds.length !== look.outfit.length || look.outfit.some((g) => !coreIds.includes(g.id)));
+
+  /** The pieces that fit what is on the canvas, best first: the suggested look's own list, or one worked out for this outfit. */
+  function fitting(slot: ExtraSlot): string[] {
+    if (look && run && !customized && run.signature === signature) return run.extras[slot][lookIndex] ?? [];
+    if (!core.length) return [];
+    const options = { ...prefs, accessories: toSearch(pinned) };
+    return accessorize([{ outfit: toSearch(core), breakdown: [], totalCost: 0 }], toSearch(inSlot(slot)), options)[0];
+  }
+  const extraPiece = (slot: ExtraSlot): Garment | undefined => {
+    const mode = modeOf(slot);
+    if (mode === "none") return undefined;
+    if (mode !== "auto") return pinnedIn(slot);
+    const [id] = fitting(slot);
+    return inSlot(slot).find((g) => g.id === id);
+  };
+  const pieceIn = (slot: Slot) => (slot === "Bag" || slot === "Extra" ? extraPiece(slot) : corePiece(slot));
+  // Auto with nothing that fits leaves an empty place, so the user can choose or add a piece.
+  // (Only once there is an outfit to go with.)
+  const side = (["Extra", "Bag"] as const).filter((s) => modeOf(s) !== "none" && (pieceIn(s) || rows.every((r) => corePiece(r))));
+  const worn: Slot[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
+  const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
 
   function showLook(next: Run, i: number) {
     const { result, options } = next;
@@ -167,25 +197,17 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     const { outfit } = result.looks[i];
     const nextPicked: PerSlot<string> = {};
     const nextFilters: PerSlot<string> = {};
-    const nextShown: PerSlot<boolean> = { Outerwear: options.outerwear };
     for (const g of outfit) {
       nextPicked[g.category as Slot] = g.id;
       nextFilters[g.category as Slot] = "best";
     }
-    // Each look brings its own bag and accessory, or none when nothing in the wardrobe fits it.
-    for (const slot of EXTRAS) {
-      const [chosen] = next.extras[slot][i] ?? [];
-      nextShown[slot] = !!chosen;
-      if (chosen) {
-        nextPicked[slot] = chosen;
-        nextFilters[slot] = "best";
-      }
-    }
+    // A bag or accessory on Auto follows the look; a chosen one stays; None stays empty.
+    for (const slot of EXTRAS) nextFilters[slot] = "best";
     setPicked((p) => ({ ...p, ...nextPicked }));
-    setBest({ ...bestFor(outfit, garments, options), ...extrasBest(next, i) });
+    setBest(bestFor(outfit, garments, options));
     setFilters((f) => ({ ...f, ...nextFilters }));
     setOutfitType(options.outfitType);
-    setShown((s) => ({ ...s, ...nextShown }));
+    setShown((s) => ({ ...s, Outerwear: options.outerwear }));
     setLookIndex(i);
   }
 
@@ -194,7 +216,8 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     !!run?.result.ok && run.signature === signature && run.options.outfitType === outfitType && run.options.outerwear === !!shown.Outerwear;
 
   function suggest() {
-    const options: SearchOptions = { ...prefs, outfitType, outerwear: !!shown.Outerwear };
+    // The search ranks the clothes around any bag or accessory the user chose.
+    const options: SearchOptions = { ...prefs, outfitType, outerwear: !!shown.Outerwear, accessories: toSearch(pinned) };
     const next: Run = { ...search(garments, options, regenerate ? run!.round + 1 : 0), signature };
     setRun(next);
     showLook(next, 0);
@@ -215,7 +238,8 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     open({ outfitType: type, pieces: chosen }: SavedLook) {
       setOutfitType(type);
       setPicked((p) => ({ ...p, ...chosen }));
-      setShown({ Outerwear: !!chosen.Outerwear, Bag: !!chosen.Bag, Extra: !!chosen.Extra });
+      setShown({ Outerwear: !!chosen.Outerwear });
+      setExtraMode({ Bag: chosen.Bag ?? "none", Extra: chosen.Extra ?? "none" });
       setFilters({});
       setBest({});
       setRun(null);
@@ -228,8 +252,15 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
 
   function itemsFor(slot: Slot, filter: string): Garment[] {
     const items = inSlot(slot);
-    if (filter === "best") return (best[slot] ?? []).map((id) => items.find((g) => g.id === id)).filter((g): g is Garment => !!g);
+    const ids = slot === "Bag" || slot === "Extra" ? fitting(slot) : (best[slot] ?? []);
+    if (filter === "best") return ids.map((id) => items.find((g) => g.id === id)).filter((g): g is Garment => !!g);
     return filter === "all" ? items : items.filter((g) => typeGroup(g.type) === filter);
+  }
+
+  /** Swiping or choosing a piece. A bag or accessory chosen this way is kept for every look. */
+  function select(slot: Slot, id: string) {
+    if (slot === "Bag" || slot === "Extra") setExtraMode((m) => ({ ...m, [slot]: id }));
+    else setPicked((p) => ({ ...p, [slot]: id }));
   }
 
   function changeFilter(slot: Slot, value: string) {
@@ -240,19 +271,37 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     setFilters((f) => ({ ...f, [slot]: value }));
     const list = itemsFor(slot, value);
     // Narrowing a row moves only that row, to its first matching piece.
-    if (list.length && !list.some((g) => g.id === pieceIn(slot)?.id)) setPicked((p) => ({ ...p, [slot]: list[0].id }));
+    if (list.length && !list.some((g) => g.id === pieceIn(slot)?.id)) select(slot, list[0].id);
   }
 
   function row(slot: Slot, compact = false) {
     const items = inSlot(slot);
     const current = pieceIn(slot);
     const types = [...new Set(items.map((g) => typeGroup(g.type)))];
+    const extra = slot === "Bag" || slot === "Extra";
     const options: RowFilter[] = [
-      ...(best[slot]?.length ? [{ value: "best", label: "Best matches" }] : []),
+      ...((extra ? fitting(slot) : (best[slot] ?? [])).length ? [{ value: "best", label: "Best matches" }] : []),
       { value: "all", label: SLOT_LABEL[slot].all },
       ...types.map((t) => ({ value: t, label: typePlural(t) })),
-      ...(OPTIONAL.some((o) => o.slot === slot) ? [{ value: "none", label: "None" }] : []),
+      ...(slot === "Outerwear" ? [{ value: "none", label: "None" }] : []),
     ];
+    if (extra && !current) {
+      // Auto found nothing that fits this look: an empty place to choose or add a piece.
+      const { one, plural } = EXTRA_LABEL[slot];
+      return (
+        <div key={slot} className="extra-empty" data-slot={slot}>
+          <p>{items.length ? `No ${one} fits this look.` : `No ${plural} yet.`}</p>
+          {items.length > 0 && (
+            <button type="button" className="link-btn" onClick={() => select(slot, items[0].id)}>
+              Choose one
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost btn-small" onClick={onAdd}>
+            + Add item
+          </button>
+        </div>
+      );
+    }
     let filter = filters[slot] ?? "all";
     let list = itemsFor(slot, filter);
     if (current && !list.some((g) => g.id === current.id)) {
@@ -267,7 +316,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         compact={compact}
         items={list}
         selectedId={current?.id}
-        onSelect={(id) => setPicked((p) => ({ ...p, [slot]: id }))}
+        onSelect={(id) => select(slot, id)}
         filters={options}
         filter={filter}
         onFilter={(v) => changeFilter(slot, v)}
@@ -296,7 +345,13 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
             {regenerate ? "Regenerate" : "Suggest looks"}
           </button>
         </div>
-        {run && run.signature !== signature && <p className="hint">Something changed. Press Suggest looks to update.</p>}
+        {run && run.signature !== signature && (
+          <p className="hint">
+            {signatureOf(prefs, garments, (run.options.accessories ?? []).map((a) => a.id)) === run.signature
+              ? "You changed the bag or accessory. Press Suggest looks to rank the looks around it."
+              : "Something changed. Press Suggest looks to update."}
+          </p>
+        )}
         {run && !run.result.ok && (
           <div className="missing" role="alert">
             <p>
@@ -361,17 +416,32 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         </div>
 
         <div className="canvas-foot">
-          {OPTIONAL.map(({ slot, label }) => (
-            <button
-              key={slot}
-              type="button"
-              className={`chip ${shown[slot] ? "on" : ""}`}
-              aria-pressed={!!shown[slot]}
-              aria-label={shown[slot] ? `Remove ${label.toLowerCase()}` : undefined}
-              onClick={() => setShown((x) => ({ ...x, [slot]: !x[slot] }))}
-            >
-              {shown[slot] ? `${label} ×` : `+ ${label}`}
-            </button>
+          <button
+            type="button"
+            className={`chip ${shown.Outerwear ? "on" : ""}`}
+            aria-pressed={!!shown.Outerwear}
+            aria-label={shown.Outerwear ? "Remove outerwear" : undefined}
+            onClick={() => setShown((x) => ({ ...x, Outerwear: !x.Outerwear }))}
+          >
+            {shown.Outerwear ? "Outerwear ×" : "+ Outerwear"}
+          </button>
+          {EXTRAS.map((slot) => (
+            <label key={slot} className="extra-pick">
+              <span>{slot === "Bag" ? "Bag" : "Accessory"}</span>
+              <select name={`extra-${slot}`} value={modeOf(slot)} onChange={(e) => setExtraMode((m) => ({ ...m, [slot]: e.target.value }))}>
+                <option value="auto">Auto</option>
+                <option value="none">None</option>
+                {inSlot(slot).length > 0 && (
+                  <optgroup label={`Your ${EXTRA_LABEL[slot].plural}`}>
+                    {inSlot(slot).map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
           ))}
         </div>
         {pieces.length > 0 && (

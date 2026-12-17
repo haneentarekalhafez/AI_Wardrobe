@@ -2,36 +2,24 @@
 // The model is downloaded only the first time the user uploads a photo
 // and the same pipeline is reused for every later upload.
 
-import {
-  COLOR_PROMPTS,
-  PATTERN_PROMPTS,
-  STYLE_PROMPTS,
-  TYPE_PROMPTS,
-  TYPE_TO_CATEGORY,
-  type Category,
-  type Color,
-  type GarmentType,
-  type Pattern,
-  type Style,
-} from "./labels";
+import { COLOR_PROMPTS, PATTERN_PROMPTS, STYLE_PROMPTS, type Category, type Color, type GarmentType, type Pattern, type Style } from "./labels";
 import { runModel, savesMemory } from "./modelQueue";
+import { rankTypes, typePrompts, type Ranked } from "./typeRanking";
 
 export const MODEL_ID = "Xenova/clip-vit-base-patch32";
 
-export interface Ranked<T extends string> {
-  label: T;
-  score: number;
-}
-
 export interface TagSuggestion {
-  type: GarmentType;
-  category: Category;
+  /** Null when the model is unsure: the user is asked to confirm the type. */
+  type: GarmentType | null;
+  /** Null when even the category is unsure. */
+  category: Category | null;
   color: Color;
   pattern: Pattern;
   /** The best style plus a close runner-up, if there is one. */
   styles: Style[];
   ranked: {
     type: Ranked<GarmentType>[];
+    category: Ranked<Category>[];
     color: Ranked<Color>[];
     pattern: Ranked<Pattern>[];
     style: Ranked<Style>[];
@@ -100,7 +88,7 @@ function rankField<T extends string>(
  */
 export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) => void): Promise<TagSuggestion> {
   const prompts = [
-    ...Object.values<string>(TYPE_PROMPTS),
+    ...typePrompts(),
     ...Object.values<string>(COLOR_PROMPTS),
     ...Object.values<string>(PATTERN_PROMPTS),
     ...Object.values<string>(STYLE_PROMPTS),
@@ -114,16 +102,17 @@ export async function suggestTags(image: Blob, onProgress?: (p: LoadProgress) =>
   const out = await runModel(() => classify().finally(unload));
   const scores = new Map(out.map((o) => [o.label, o.score]));
 
-  const type = rankField(TYPE_PROMPTS, scores);
+  // The garment types of every category are ranked together, so the type decides the category.
+  const types = rankTypes((p) => scores.get(p) ?? 0);
   const color = rankField(COLOR_PROMPTS, scores);
   const pattern = rankField(PATTERN_PROMPTS, scores);
   const style = rankField(STYLE_PROMPTS, scores);
   return {
-    type: type[0].label,
-    category: TYPE_TO_CATEGORY[type[0].label],
+    type: types.type,
+    category: types.category,
     color: color[0].label,
     pattern: pattern[0].label,
     styles: style.filter((s, i) => i === 0 || (i === 1 && s.score >= style[0].score * 0.75)).map((s) => s.label),
-    ranked: { type, color, pattern, style },
+    ranked: { type: types.ranked, category: types.categories, color, pattern, style },
   };
 }

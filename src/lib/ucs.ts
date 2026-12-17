@@ -12,6 +12,9 @@
 //   +1 weather   if a weather is selected and g is tagged only for other weather
 //   +1 color     for each earlier piece whose color differs from g's when neither is neutral
 //                (each pair is scored once, when its second garment is added)
+//   +0.5 color   for each bag or accessory the user chose that clashes with g the same way.
+//                The chosen pieces are not searched: they are part of every look, and this
+//                smaller cost lets the search rank the other pieces around them.
 // Goal:    a state with every piece. Goals leave the queue in order of total cost, so the
 //          first is optimal and continuing gives the next best. The search stops after
 //          `maxLooks` goals. No outfit can repeat, because each state has one parent.
@@ -52,7 +55,15 @@ export interface Preferences {
 export interface SearchOptions extends Preferences {
   outfitType: OutfitType;
   outerwear: boolean;
+  /** A bag and/or accessory the user chose for every look. */
+  accessories?: SearchGarment[];
 }
+
+/** What a step is scored against: the preferences, and any accessory the user chose. */
+export type Scoring = Preferences & Pick<SearchOptions, "accessories">;
+
+/** The color cost of a clash with a chosen accessory: smaller than a clash between clothes. */
+export const ACCESSORY_CLASH = 0.5;
 
 export function searchOrder(o: Pick<SearchOptions, "outfitType" | "outerwear">): Category[] {
   const base: Category[] = o.outfitType === "one-piece" ? ["One-piece", "Shoes"] : ["Top", "Bottom", "Shoes"];
@@ -63,7 +74,7 @@ export interface ColorCost {
   withId: string;
   withName: string;
   colors: [Color, Color];
-  cost: number; // 1 if the pair clashes, 0 otherwise
+  cost: number; // 1 if the pair clashes (0.5 with a chosen accessory), 0 otherwise
 }
 
 export interface StepBreakdown {
@@ -157,16 +168,18 @@ export function suitsOccasion(g: Pick<SearchGarment, "styles" | "formality">, oc
   return g.styles.some((s) => OCCASION_STYLES[occasion].includes(s));
 }
 
-export function stepCost(state: SearchGarment[], g: SearchGarment, { occasion, style, weather }: Preferences): StepBreakdown {
+const clashes = (a: Color, b: Color) => a !== b && !isNeutral(a) && !isNeutral(b);
+
+export function stepCost(state: SearchGarment[], g: SearchGarment, { occasion, style, weather, accessories = [] }: Scoring): StepBreakdown {
   const occasionCost = occasion && !suitsOccasion(g, occasion) ? 2 : 0;
   const styleCost = style && !g.styles.includes(style) ? 1 : 0;
   const weatherCost = weather && g.weather?.length && !g.weather.includes(weather) ? 1 : 0;
-  const colorCosts: ColorCost[] = state.map((p) => ({
-    withId: p.id,
-    withName: p.name,
-    colors: [p.color, g.color],
-    cost: p.color !== g.color && !isNeutral(p.color) && !isNeutral(g.color) ? 1 : 0,
-  }));
+  const colorCosts: ColorCost[] = [
+    ...state.map((p) => ({ withId: p.id, withName: p.name, colors: [p.color, g.color] as [Color, Color], cost: clashes(p.color, g.color) ? 1 : 0 })),
+    ...accessories
+      .filter((a) => a.id !== g.id)
+      .map((a) => ({ withId: a.id, withName: a.name, colors: [a.color, g.color] as [Color, Color], cost: clashes(a.color, g.color) ? ACCESSORY_CLASH : 0 })),
+  ];
   const total = occasionCost + styleCost + weatherCost + colorCosts.reduce((s, c) => s + c.cost, 0);
   return { garment: g, occasionCost, styleCost, weatherCost, colorCosts, stepCost: total };
 }
@@ -214,11 +227,11 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
 }
 
 /** Total cost of a complete outfit under the same rules as the search. */
-export const outfitCost = (pieces: SearchGarment[], p: Preferences) =>
+export const outfitCost = (pieces: SearchGarment[], p: Scoring) =>
   pieces.reduce((sum, g, i) => sum + stepCost(pieces.slice(0, i), g, p).stepCost, 0);
 
 /** The best garments to swap in for one piece while the rest of the look stays the same. */
-export function bestSwaps(outfit: SearchGarment[], index: number, garments: SearchGarment[], p: Preferences, max = 4): SearchGarment[] {
+export function bestSwaps(outfit: SearchGarment[], index: number, garments: SearchGarment[], p: Scoring, max = 4): SearchGarment[] {
   const current = outfit[index];
   return garments
     .filter((g) => g.category === current.category && g.id !== current.id)
@@ -245,7 +258,7 @@ export const fitsLook = (b: StepBreakdown) =>
  * `round` starts each look's choice further down its list, so Regenerate shows the next one.
  * Returns, for each look, the fitting ids with the chosen one first; an empty list leaves the slot empty.
  */
-export function accessorize(looks: Look[], candidates: SearchGarment[], p: Preferences, round = 0): string[][] {
+export function accessorize(looks: Look[], candidates: SearchGarment[], p: Scoring, round = 0): string[][] {
   const used = new Map<string, number>();
   return looks.map(({ outfit }) => {
     const ranked = [...candidates]
@@ -315,7 +328,7 @@ export function explain({ breakdown }: Look, { occasion, style, weather }: Prefe
     for (const c of step.colorCosts) {
       const [a, b] = c.colors;
       let why: string;
-      if (c.cost === 1) why = `${a} and ${b} are different non-neutral colors, +1`;
+      if (c.cost > 0) why = `${a} and ${b} are different non-neutral colors, +${c.cost}`;
       else if (a === b) why = `both ${a}, +0`;
       else {
         const n = [a, b].filter(isNeutral);

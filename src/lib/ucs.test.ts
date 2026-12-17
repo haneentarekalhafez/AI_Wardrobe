@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessorize, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
+import { ACCESSORY_CLASH, accessorize, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
 import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
 import { tryOnPick } from "./tryon.ts";
 
@@ -234,4 +234,18 @@ test("an accessory may clash with one of the look's colors, not two", () => {
   const two = { outfit: [g("t", "Top", "Red", []), g("b", "Bottom", "Blue", []), g("s", "Shoes", "White", [])], breakdown: [], totalCost: 0 };
   const bag = [g("bag", "Accessory", "Brown", [])];
   assert.deepEqual(accessorize([look, two], bag, opts()), [["bag"], []]);
+});
+
+test("a chosen accessory stays out of the search but the looks are ranked around it", () => {
+  const items = [g("a-blue-top", "Top", "Blue", []), g("b-red-top", "Top", "Red", []), g("gray-trousers", "Bottom", "Gray", []), g("white-shoes", "Shoes", "White", [])];
+  const plain = uniformCostSearch(items, opts());
+  assert.ok(plain.ok);
+  assert.equal(plain.looks[0].outfit[0].id, "a-blue-top");
+  // A red bag makes the blue top a small mismatch, so the red top now ranks first.
+  const redBag = g("red-bag", "Accessory", "Red", []);
+  const around = uniformCostSearch(items, opts({ accessories: [redBag] }));
+  assert.ok(around.ok);
+  assert.deepEqual(around.looks.map((l) => [l.outfit[0].id, l.totalCost]), [["b-red-top", 0], ["a-blue-top", ACCESSORY_CLASH]]);
+  assert.ok(around.looks.every((l) => !l.outfit.some((x) => x.id === "red-bag")));
+  assert.ok(ACCESSORY_CLASH < 1);
 });

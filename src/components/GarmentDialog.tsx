@@ -25,6 +25,7 @@ import { ALL_FIELDS, EMPTY_FORM, applySuggestion, changeCategory, clearUntouched
 import { ACCEPT_ATTR, checkImageFile, resizeImage } from "@/lib/images";
 import { newId, type Garment, type WardrobeStore } from "@/lib/store";
 import { suggestTags, type LoadProgress, type TagSuggestion } from "@/lib/tagger";
+import { typeChoices } from "@/lib/typeRanking";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
 interface Props {
@@ -232,7 +233,13 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
   }
 
   const suggested = (field: Field) =>
-    suggestion && !touched.has(field) ? <span className="suggested">Suggested</span> : null;
+    suggestion && !touched.has(field) && values[field].length ? <span className="suggested">Suggested</span> : null;
+  // The model was unsure of the type, so it asks instead of guessing.
+  const confirmTypes = suggestion && !type && !touched.has("type") ? typeChoices(suggestion.ranked.type, category) : [];
+  const chooseType = (next: SavedType) =>
+    edit("type", (f) =>
+      withTypeDefaults({ ...f.values, type: next, category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType] }, f.touched),
+    );
 
   return (
     <dialog ref={dialogRef} tabIndex={-1} className="dialog" onClose={onClose} aria-labelledby="garment-title">
@@ -345,7 +352,7 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
                   value={category}
                   onChange={(e) => {
                     const next = e.target.value as Category;
-                    edit("category", (f) => changeCategory(f.values, next, f.suggestion));
+                    edit("category", (f) => changeCategory(f.values, next));
                   }}
                 >
                   <option value="" disabled>
@@ -364,15 +371,7 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
                 <select
                   name="type"
                   value={type}
-                  onChange={(e) => {
-                    const next = e.target.value as SavedType;
-                    edit("type", (f) =>
-                      withTypeDefaults(
-                        { ...f.values, type: next, category: f.values.category || TYPE_TO_CATEGORY[next as GarmentType] },
-                        f.touched,
-                      ),
-                    );
-                  }}
+                  onChange={(e) => chooseType(e.target.value as SavedType)}
                 >
                   <option value="" disabled>
                     Choose
@@ -395,6 +394,21 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
                 </select>
               </label>
             </div>
+
+            {confirmTypes.length > 0 && (
+              <div className="type-confirm" role="group" aria-label="Confirm the type">
+                <p>
+                  <strong>Not sure what this is.</strong> Is it one of these? Or choose the type above.
+                </p>
+                <div className="type-confirm-choices">
+                  {confirmTypes.map((t) => (
+                    <button key={t} type="button" className="chip" onClick={() => chooseType(t)}>
+                      {typeLabel(t)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="field">
               <span>Color {suggested("color")}</span>

@@ -12,60 +12,66 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   Accessory: "Accessories",
 };
 
-export const TYPE_TO_CATEGORY = {
-  "T-shirt": "Top",
-  "Tank top": "Top",
-  Shirt: "Top",
-  Blouse: "Top",
-  Polo: "Top",
-  Sweater: "Top",
-  Hoodie: "Top",
-  Sweatshirt: "Top",
-  Jeans: "Bottom",
-  Trousers: "Bottom",
-  Shorts: "Bottom",
-  Skirt: "Bottom",
-  Leggings: "Bottom",
-  Joggers: "Bottom",
-  Coat: "Outerwear",
-  Blazer: "Outerwear",
-  Cardigan: "Outerwear",
-  "Denim jacket": "Outerwear",
-  "Leather jacket": "Outerwear",
-  "Trench coat": "Outerwear",
-  Puffer: "Outerwear",
-  Raincoat: "Outerwear",
-  "Winter coat": "Outerwear",
-  "Casual dress": "One-piece",
-  "Midi dress": "One-piece",
-  "Evening dress": "One-piece",
-  Jumpsuit: "One-piece",
-  Sneakers: "Shoes",
-  Loafers: "Shoes",
-  "Oxford shoes": "Shoes",
-  "Ankle boots": "Shoes",
-  "Tall boots": "Shoes",
-  Heels: "Shoes",
-  Flats: "Shoes",
-  Sandals: "Shoes",
-  Handbag: "Accessory",
-  Tote: "Accessory",
-  Backpack: "Accessory",
-  Belt: "Accessory",
-  Scarf: "Accessory",
-  Hat: "Accessory",
-  Jewelry: "Accessory",
-} as const satisfies Record<string, Category>;
+/**
+ * The one list of garment types. Add Item, Edit Item, the My Wardrobe filters and the tagging
+ * model all read it: each type belongs to one category, and its prompts are what CLIP compares
+ * a photo with. A type with several prompts is scored by their average.
+ */
+export const GARMENT_TYPES = {
+  "T-shirt": { category: "Top", prompts: ["a photo of a short-sleeved t-shirt"] },
+  "Tank top": { category: "Top", prompts: ["a photo of a sleeveless tank top"] },
+  Shirt: { category: "Top", prompts: ["a photo of a button-up shirt"] },
+  Blouse: { category: "Top", prompts: ["a photo of a blouse"] },
+  Polo: { category: "Top", prompts: ["a photo of a polo shirt with a collar"] },
+  Sweater: { category: "Top", prompts: ["a photo of a knitted sweater"] },
+  Hoodie: { category: "Top", prompts: ["a photo of a hoodie"] },
+  Sweatshirt: { category: "Top", prompts: ["a photo of a crewneck sweatshirt"] },
+  Jeans: { category: "Bottom", prompts: ["a photo of jeans"] },
+  Trousers: { category: "Bottom", prompts: ["a photo of formal trousers"] },
+  Shorts: { category: "Bottom", prompts: ["a photo of shorts"] },
+  Skirt: { category: "Bottom", prompts: ["a photo of a skirt"] },
+  Leggings: { category: "Bottom", prompts: ["a photo of leggings"] },
+  Joggers: { category: "Bottom", prompts: ["a photo of jogger sweatpants"] },
+  Coat: { category: "Outerwear", prompts: ["a photo of a wool coat"] },
+  Blazer: { category: "Outerwear", prompts: ["a photo of a blazer jacket"] },
+  Cardigan: { category: "Outerwear", prompts: ["a photo of a cardigan", "a photo of a button-front knit cardigan", "a photo of a cardigan sweater with buttons"] },
+  "Denim jacket": { category: "Outerwear", prompts: ["a photo of a denim jacket"] },
+  "Leather jacket": { category: "Outerwear", prompts: ["a photo of a leather jacket"] },
+  "Trench coat": { category: "Outerwear", prompts: ["a photo of a trench coat"] },
+  Puffer: { category: "Outerwear", prompts: ["a photo of a puffer jacket"] },
+  Raincoat: { category: "Outerwear", prompts: ["a photo of a hooded rain jacket"] },
+  "Winter coat": { category: "Outerwear", prompts: ["a photo of a parka"] },
+  "Casual dress": { category: "One-piece", prompts: ["a photo of a casual dress"] },
+  "Midi dress": { category: "One-piece", prompts: ["a photo of a midi dress"] },
+  "Evening dress": { category: "One-piece", prompts: ["a photo of a long dress"] },
+  Jumpsuit: { category: "One-piece", prompts: ["a photo of a jumpsuit"] },
+  Sneakers: { category: "Shoes", prompts: ["a photo of sneakers"] },
+  Loafers: { category: "Shoes", prompts: ["a photo of loafers"] },
+  "Oxford shoes": { category: "Shoes", prompts: ["a photo of leather dress shoes"] },
+  "Ankle boots": { category: "Shoes", prompts: ["a photo of ankle boots"] },
+  "Tall boots": { category: "Shoes", prompts: ["a photo of knee-high tall boots"] },
+  Heels: { category: "Shoes", prompts: ["a photo of high heels"] },
+  Flats: { category: "Shoes", prompts: ["a photo of ballet flats"] },
+  Sandals: { category: "Shoes", prompts: ["a photo of sandals"] },
+  Handbag: { category: "Accessory", prompts: ["a photo of a handbag"] },
+  Tote: { category: "Accessory", prompts: ["a photo of a tote bag"] },
+  Backpack: { category: "Accessory", prompts: ["a photo of a backpack"] },
+  Belt: { category: "Accessory", prompts: ["a photo of a belt", "a photo of a leather belt with a buckle"] },
+  Scarf: { category: "Accessory", prompts: ["a photo of a scarf", "a photo of a long knitted scarf", "a photo of a silk scarf"] },
+  Hat: { category: "Accessory", prompts: ["a photo of a hat", "a photo of a baseball cap", "a photo of a knitted beanie"] },
+  Jewelry: { category: "Accessory", prompts: ["a photo of jewelry"] },
+} as const satisfies Record<string, { category: Category; prompts: readonly string[] }>;
 
-export type GarmentType = keyof typeof TYPE_TO_CATEGORY;
-export const TYPES = Object.keys(TYPE_TO_CATEGORY) as GarmentType[];
+export type GarmentType = keyof typeof GARMENT_TYPES;
+export const TYPES = Object.keys(GARMENT_TYPES) as GarmentType[];
+export const TYPE_TO_CATEGORY = Object.fromEntries(TYPES.map((t) => [t, GARMENT_TYPES[t].category])) as Record<GarmentType, Category>;
 
 /** Types offered by earlier versions. Saved garments keep them until the user edits them. */
 export type LegacyType = "Button-down shirt" | "Boots" | "Bag";
 export type SavedType = GarmentType | LegacyType;
 
 /** Text shown for a type in forms. */
-export const typeLabel = (t: SavedType) => (t === "Shirt" ? "Shirt or button-down" : t);
+export const typeLabel = (t: SavedType) => (t === "Shirt" ? "Shirt or button-down" : t === "Hat" ? "Hat, cap or beanie" : t);
 
 /** Filters treat an older type name as its current equivalent. */
 export const typeGroup = (t: SavedType): SavedType => (t === "Button-down shirt" ? "Shirt" : t);
@@ -198,52 +204,7 @@ export const COLOR_SWATCH: Record<Color, string> = {
   Pink: "#e79ab3",
 };
 
-// Text prompts given to CLIP. Each field is ranked only against its own list.
-export const TYPE_PROMPTS: Record<GarmentType, string> = {
-  "T-shirt": "a photo of a short-sleeved t-shirt",
-  "Tank top": "a photo of a sleeveless tank top",
-  Shirt: "a photo of a button-up shirt",
-  Blouse: "a photo of a blouse",
-  Polo: "a photo of a polo shirt with a collar",
-  Sweater: "a photo of a knitted sweater",
-  Hoodie: "a photo of a hoodie",
-  Sweatshirt: "a photo of a crewneck sweatshirt",
-  Jeans: "a photo of jeans",
-  Trousers: "a photo of formal trousers",
-  Shorts: "a photo of shorts",
-  Skirt: "a photo of a skirt",
-  Leggings: "a photo of leggings",
-  Joggers: "a photo of jogger sweatpants",
-  Coat: "a photo of a wool coat",
-  Blazer: "a photo of a blazer jacket",
-  Cardigan: "a photo of a cardigan",
-  "Denim jacket": "a photo of a denim jacket",
-  "Leather jacket": "a photo of a leather jacket",
-  "Trench coat": "a photo of a trench coat",
-  Puffer: "a photo of a puffer jacket",
-  Raincoat: "a photo of a hooded rain jacket",
-  "Winter coat": "a photo of a parka",
-  "Casual dress": "a photo of a casual dress",
-  "Midi dress": "a photo of a midi dress",
-  "Evening dress": "a photo of a long dress",
-  Jumpsuit: "a photo of a jumpsuit",
-  Sneakers: "a photo of sneakers",
-  Loafers: "a photo of loafers",
-  "Oxford shoes": "a photo of leather dress shoes",
-  "Ankle boots": "a photo of ankle boots",
-  "Tall boots": "a photo of knee-high tall boots",
-  Heels: "a photo of high heels",
-  Flats: "a photo of ballet flats",
-  Sandals: "a photo of sandals",
-  Handbag: "a photo of a handbag",
-  Tote: "a photo of a tote bag",
-  Backpack: "a photo of a backpack",
-  Belt: "a photo of a belt",
-  Scarf: "a photo of a scarf",
-  Hat: "a photo of a hat",
-  Jewelry: "a photo of jewelry",
-};
-
+// Text prompts given to CLIP for the other fields. Each field is ranked only against its own list.
 export const COLOR_PROMPTS: Record<Color, string> = Object.fromEntries(
   COLORS.map((c) => [c, `a photo of a ${c.toLowerCase()} piece of clothing`]),
 ) as Record<Color, string>;

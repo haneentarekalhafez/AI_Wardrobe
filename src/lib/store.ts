@@ -54,6 +54,8 @@ export interface OutfitState {
   outfitType: OutfitType;
   shown: Partial<Record<Slot, boolean>>;
   picked: Partial<Record<Slot, string>>;
+  /** Bag and accessory: "auto", "none", or the id of the piece the user chose. */
+  extras?: Partial<Record<"Bag" | "Extra", string>>;
   /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
   /** `round` counts Regenerate presses, which change the bag and accessory. */
   suggestion: { options: SearchOptions; index: number; round?: number } | null;

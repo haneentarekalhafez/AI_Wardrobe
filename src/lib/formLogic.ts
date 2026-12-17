@@ -15,6 +15,7 @@ import {
   type Style,
   type Weather,
 } from "./labels.ts";
+import { rankIn, TYPE_SURE } from "./typeRanking.ts";
 
 export interface FormValues {
   category: Category | "";
@@ -32,15 +33,20 @@ export const ALL_FIELDS: Field[] = ["category", "type", "color", "pattern", "sty
 export const EMPTY_FORM: FormValues = { category: "", type: "", color: "", pattern: "", styles: [], formality: "", weather: [] };
 
 export interface Suggestion {
-  type: GarmentType;
+  /** Null when the model is unsure of the type; `category` may still be known. */
+  type: GarmentType | null;
+  category: Category | null;
   color: Color;
   pattern: Pattern;
   styles: Style[];
   ranked: { type: Array<{ label: GarmentType; score: number }> };
 }
 
-const bestTypeIn = (s: Suggestion, category: Category) =>
-  s.ranked.type.find((t) => TYPE_TO_CATEGORY[t.label] === category)?.label;
+/** The best type inside a category, if the model is sure enough of it there. */
+function sureTypeIn(s: Suggestion, category: Category) {
+  const [best] = rankIn(s.ranked.type, category);
+  return best && best.score >= TYPE_SURE ? best.label : undefined;
+}
 
 /** Weather and formality follow the type where it makes them obvious, unless the user set them. */
 export function withTypeDefaults(values: FormValues, touched: ReadonlySet<Field>): FormValues {
@@ -55,11 +61,12 @@ export function applySuggestion(values: FormValues, touched: ReadonlySet<Field>,
   const next = { ...values };
   if (!touched.has("type")) {
     if (touched.has("category") && values.category) {
-      // The user chose the category: suggest the best type inside it.
-      next.type = bestTypeIn(s, values.category) ?? values.type;
+      // The user chose the category: suggest a type inside it, or leave it to be confirmed.
+      next.type = sureTypeIn(s, values.category) ?? "";
     } else if (!touched.has("category")) {
-      next.type = s.type;
-      next.category = TYPE_TO_CATEGORY[s.type];
+      // An unsure type is left empty for the user to confirm, never filled with a guess.
+      next.type = s.type ?? "";
+      next.category = s.type ? TYPE_TO_CATEGORY[s.type] : (s.category ?? "");
     }
   }
   if (!touched.has("color")) next.color = s.color;
@@ -77,8 +84,8 @@ export function clearUntouched(values: FormValues, touched: ReadonlySet<Field>):
   return next;
 }
 
-/** Changing the category keeps the type only if it belongs there. */
-export function changeCategory(values: FormValues, category: Category, s: Suggestion | null): FormValues {
+/** Changing the category keeps the type only if it belongs there; otherwise the type is cleared. */
+export function changeCategory(values: FormValues, category: Category): FormValues {
   const fits = values.type && typesFor(category).includes(values.type);
-  return { ...values, category, type: fits ? values.type : ((s && bestTypeIn(s, category)) ?? "") };
+  return { ...values, category, type: fits ? values.type : "" };
 }
