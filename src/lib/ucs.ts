@@ -61,6 +61,8 @@ export interface SearchOptions extends Preferences {
   outerwear: boolean;
   /** A bag and/or accessory the user chose for every look. */
   accessories?: SearchGarment[];
+  /** Build around an item: the id of a clothing piece every look must include. */
+  fixed?: string;
 }
 
 /** What a step is scored against: the preferences, and any accessory the user chose. */
@@ -204,8 +206,10 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
   const missing = order.filter((c) => !garments.some((g) => g.category === c));
   if (missing.length) return { ok: false, missing };
 
+  // A fixed piece is the only candidate for its place, so the search fills the others around it.
+  const fixed = garments.find((g) => g.id === options.fixed);
   const byCategory = new Map<Category, SearchGarment[]>(
-    order.map((c) => [c, garments.filter((g) => g.category === c).sort(byId)]),
+    order.map((c) => [c, c === fixed?.category ? [fixed] : garments.filter((g) => g.category === c).sort(byId)]),
   );
 
   let seq = 0;

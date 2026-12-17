@@ -1,8 +1,9 @@
 // The signed-in account's wardrobe: rows in Supabase Postgres, photos in the private
 // `garment-photos` bucket. Access rules live in supabase/migrations.
 //
-// Saved try-ons are images in the same bucket, in the owner's `try-ons` folder, so the
-// bucket's rules keep them private to that account. Each file's name carries its own details.
+// A saved try-on is an image in the same bucket, in the owner's `try-ons` folder, so the
+// bucket's rules keep it private to that account, plus a `saved_try_ons` record that lists it.
+// Try-ons saved before the records existed carry their details in the file name instead.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { forEachLimit, newId, type Garment, type OutfitState, type SavedLook, type SavedTryOn, type WardrobeStore } from "./store.ts";
@@ -50,7 +51,7 @@ const decode = (text: string) =>
 
 const TRY_ON_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-/** Reads a saved try-on's file name: `<id>.<details>.<ext>`. Anything else is skipped. */
+/** Reads an older saved try-on's file name: `<id>.<details>.<ext>`. Anything else is skipped. */
 export function parseTryOn(folder: string, file: string): SavedTryOn | null {
   const [id, details, ext, extra] = file.split(".");
   if (!id || !details || !ext || extra !== undefined || !Object.values(TRY_ON_TYPES).includes(ext)) return null;
@@ -67,6 +68,21 @@ export function tryOnFileName(id: string, garment: Pick<Garment, "id" | "name">,
   return `${id}.${encode(JSON.stringify({ g: garment.id, n: garment.name, t: createdAt }))}.${TRY_ON_TYPES[type] ?? "jpg"}`;
 }
 
+interface TryOnRow {
+  id: string;
+  garment_id: string;
+  garment_name: string;
+  image_path: string;
+  created_at: string;
+}
+const fromTryOnRow = (r: TryOnRow): SavedTryOn => ({
+  id: r.id,
+  garmentId: r.garment_id,
+  garmentName: r.garment_name,
+  createdAt: Date.parse(r.created_at),
+  path: r.image_path,
+});
+
 const photoPaths = (g: Garment) => Object.values(g.paths ?? {}).filter((p): p is string => !!p);
 
 /** The signed-in user's wardrobe, kept in their Supabase account. */
@@ -77,6 +93,14 @@ export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
   const photos = new Map<string, Blob>();
   const bucket = client.storage.from(BUCKET);
   const tryOnFolder = `${userId}/try-ons`;
+  const toTryOnRow = (t: SavedTryOn) => ({
+    user_id: userId,
+    id: t.id,
+    garment_id: t.garmentId,
+    garment_name: t.garmentName.slice(0, 80),
+    image_path: t.path,
+    created_at: new Date(t.createdAt).toISOString(),
+  });
 
   async function upload(g: Garment, kind: "original" | "display" | "cutout", blob: Blob) {
     // The same photo always gets the same path, so repeating a failed save or import is safe.
@@ -244,25 +268,42 @@ export function cloudStore(client: SupabaseClient, userId: string): CloudStore {
     },
 
     async listTryOns() {
+      const rows = (check(await client.from("saved_try_ons").select("id, garment_id, garment_name, image_path, created_at")) ?? []) as TryOnRow[];
+      const listed = rows.map(fromTryOnRow);
+      // Older saves are only files: give each its record once, so it is listed like the rest.
       const files = check(await bucket.list(tryOnFolder, { limit: 1000 })) ?? [];
-      return files
-        .map((f) => parseTryOn(tryOnFolder, f.name))
-        .filter((t): t is SavedTryOn => !!t)
-        .sort((a, b) => b.createdAt - a.createdAt);
+      const known = new Set(listed.map((t) => t.path));
+      const older = files.map((f) => parseTryOn(tryOnFolder, f.name)).filter((t): t is SavedTryOn => !!t && !known.has(t.path));
+      for (const t of older) {
+        const { error } = await client.from("saved_try_ons").upsert(toTryOnRow(t), { onConflict: "user_id,id", ignoreDuplicates: true });
+        if (!error) listed.push(t);
+      }
+      return listed.sort((a, b) => b.createdAt - a.createdAt);
     },
     async putTryOn(image, garment) {
-      if (!TRY_ON_TYPES[image.type]) throw new Error("Unsupported image type");
-      const createdAt = Date.now();
+      const ext = TRY_ON_TYPES[image.type];
+      if (!ext) throw new Error("Unsupported image type");
       const id = newId().replace(/^g-/, "t-");
-      const path = `${tryOnFolder}/${tryOnFileName(id, garment, createdAt, image.type)}`;
+      const path = `${tryOnFolder}/${id}.${ext}`;
       check(await bucket.upload(path, image, { contentType: image.type }));
+      const saved: SavedTryOn = { id, garmentId: garment.id, garmentName: garment.name.slice(0, 80), createdAt: Date.now(), path };
+      const { data, error } = await client.from("saved_try_ons").insert(toTryOnRow(saved)).select("created_at").single();
+      if (error) {
+        // Without its record the image would never be listed: take it away again.
+        await bucket.remove([path]).catch(() => {});
+        throw new Error(error.message);
+      }
       photos.set(path, image);
-      return { id, garmentId: garment.id, garmentName: garment.name, createdAt, path };
+      return { ...saved, createdAt: Date.parse((data as { created_at: string }).created_at) };
     },
     loadTryOn: (t) => download(t.path),
     async deleteTryOn(t) {
-      check(await bucket.remove([t.path]));
+      // The record first: once it is gone the try-on is no longer listed, even if removing the file fails.
+      check(await client.from("saved_try_ons").delete().eq("id", t.id));
       photos.delete(t.path);
+      const { error } = await bucket.remove([t.path]);
+      // An older save without a record would come back from its file name, so that file must go.
+      if (error && parseTryOn(tryOnFolder, t.path.slice(tryOnFolder.length + 1))) throw new Error(error.message);
     },
   };
 }

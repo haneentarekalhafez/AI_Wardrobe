@@ -3,7 +3,7 @@
 Intro to AI course project. The app has three tabs:
 
 1. **My Wardrobe**: browse by category, then by type. Add a photo and the app removes its background and suggests its tags automatically. Tags come from CLIP (`Xenova/clip-vit-base-patch32`, zero-shot image classification) running in the browser.
-2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather.
+2. **Outfits**: build a look by swiping one garment row at a time, or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather. **Full outfit** suggests every piece; **Build around an item** keeps one piece the user chose (say, a pair of shoes) in every look and suggests the rest around it.
 3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space. **Save try-on** keeps a result under **Saved try-ons** in My Wardrobe.
 
 Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit made from the project's own garment photos comes together on a card reading "Organize your wardrobe" and "Save outfits · Try on", beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, saved try-ons, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
@@ -22,7 +22,7 @@ Node 22.6 or newer.
 ## Set up accounts and try-on
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** and run each file in [`supabase/migrations/`](supabase/migrations/) in name order: first `20261215120000_wardrobe_accounts.sql`, then `20261217120000_saved_outfit_names.sql`. Running them again is safe.
+2. Open **SQL Editor** and run each file in [`supabase/migrations/`](supabase/migrations/) in name order: first `20261215120000_wardrobe_accounts.sql`, then `20261217120000_saved_outfit_names.sql`, then `20261218120000_saved_try_ons.sql`. Running them again is safe.
 3. **Authentication → URL Configuration**: set **Site URL** to `https://ai-wardrobe-nu.vercel.app` and add the redirect URL `https://ai-wardrobe-nu.vercel.app/**` (and `http://localhost:3000/**` for local work).
 4. **Authentication → Sign In / Providers → Email**: Supabase's built-in mail only reaches members of your own Supabase team. For a demo where anyone can sign up, turn **Confirm email** off, or connect your own SMTP server.
 5. Set these variables in Vercel → Project → Settings → Environment Variables → Production, then redeploy. For local use, copy `.env.example` to `.env.local`.
@@ -42,7 +42,7 @@ Never add a service-role key or the database password: the app does not need eit
 - **Photos:** the private bucket `garment-photos`, as `<account>/<garment>/<photo>-original` and `-cutout`. An account reaches only its own folder. The original is never overwritten, so it can always be restored.
 - Every item, saved outfit and outfit in progress is written straight to the signed-in account. Nothing about the wardrobe is kept in the browser, so whatever is added or edited on one device shows on any other device signed in to the same account.
 - **Person photos** stay in the page's memory. They are never written to the browser's storage, Supabase or logs, and are gone after a reload.
-- **Try-on results** stay in memory too, unless the user taps **Save try-on**. Then only the result image is stored, in the same private bucket under `<account>/try-ons/`, where only that account can read or delete it. The file name carries the garment's id and name and the time it was saved, so no extra table is needed and the bucket's existing rules apply.
+- **Try-on results** stay in memory too, unless the user taps **Save try-on**. Then the result image is stored in the same private bucket under `<account>/try-ons/`, and a `saved_try_ons` record (garment id and name, image path, time) is added for the account; row level security and the bucket's rules let only that account read or delete either. **Saved** shows only once both are stored: if the record can't be written the image is removed again, and the result stays on screen to retry. My Wardrobe lists try-ons from these records. Try-ons saved before the table existed (details in the file name) get their record the first time they are listed.
 - `npm test` runs the real migration in an in-process Postgres (PGlite) and checks that one account cannot read, change or add to another's data.
 
 ## How the AI parts work
@@ -79,6 +79,7 @@ The models are downloaded on the first upload (about 150 MB for CLIP) and cached
 - **Frontier:** binary min-heap ordered by (cumulative cost, insertion order). Garments are expanded in id order, so equal costs always resolve the same way.
 - **Goal test on removal:** complete outfits leave the queue in order of total cost. The first is optimal, and the search continues until three looks are found or the queue is empty. Every state has one parent, so no look repeats.
 - **Bag and accessory, after the search:** each look gets its own optional bag and accessory (`accessorize`). Every candidate is scored with the same step cost as if added last to that look. It fits when it costs nothing for occasion and style, is not for the opposite weather (+0.5 is close enough) and clashes with at most one of the look's colors. The cheapest fitting piece is chosen; at equal cost one tagged for the selected weather comes before an untagged one. So in Hot weather a cap tagged Hot or Mild beats a winter-only beanie, and if only the beanie is there the slot stays empty, with a place to choose or add one. Among the equally cheapest pieces, a look prefers one an earlier look did not get, so alternatives are spread over the three looks; a worse fit is never chosen for variety. This is recomputed for each look on every Suggest looks and **Regenerate**, which moves each look on to its next equally good piece.
+- **Build around an item:** the chosen piece is the only candidate for its place in the search (`fixed` in `SearchOptions`), so every look found contains it and the frontier fills the other places around it, cheapest first; its own cost still counts. A fixed top or bottom sets Top + bottom, a fixed one-piece sets One-piece, and a fixed coat adds Outerwear. A fixed bag or accessory is kept like a swiped one (below). The piece stays through switching looks, Regenerate and new preferences until the user replaces or clears it; **Save outfit** stores exactly what is shown.
 - **+ Bag and + Accessory:** a slot is off until its chip is tapped, and stays off (through switching looks and Regenerate) until tapped again. When on, it shows a piece that fits the look, as above. Swiping to a specific piece keeps it in every look, through switching, Regenerate and new preferences, even if it is a weak match, until it is swiped away or the slot is turned off. (Outfits saved before these controls only recorded which piece was shown; such a piece comes back on automatic, not as a hand-picked one.) It is not searched; instead each clothing piece that clashes with it in color costs **+0.5** (`ACCESSORY_CLASH`), half the cost of a clash between clothes, so the search ranks the other pieces around it.
 
 | Occasion | Matching styles |
@@ -111,8 +112,9 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 3. Add a few more items, then sign in with the same account in a second browser to see the same clothes.
 4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes. Swipe to another bag: it stays in every look.
 5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3** (each look brings its own bag and accessory), press **Regenerate** for other ones, then **Save outfit**. It appears under **Saved outfits** in My Wardrobe, where it can be opened, renamed or deleted.
-6. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
-7. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original** → **Save try-on**. It appears under **Saved try-ons** in My Wardrobe, where it can be opened or deleted, also from another device.
+6. **Build around an item** → filter to **Shoes** → pick a pair. It shows as **Fixed in every look**. **Suggest looks**, browse the three looks and **Regenerate**: the shoes stay while the rest changes.
+7. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
+8. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original** → **Save try-on**. It appears under **Saved try-ons** in My Wardrobe, where it can be opened or deleted, also from another device.
 
 ## Software notices
 

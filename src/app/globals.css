@@ -664,6 +664,58 @@ main h2 {
   display: grid;
   gap: 0.75rem;
 }
+/* Full outfit or Build around an item, above the preferences. */
+.build-mode {
+  display: flex;
+  width: 100%;
+  margin-bottom: 0.9rem;
+}
+.build-mode button {
+  flex: 1;
+  white-space: nowrap;
+}
+.segmented button:disabled,
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.build-around {
+  margin-bottom: 1rem;
+}
+.build-around .hint {
+  margin-top: 0;
+}
+.build-around .filters {
+  margin-bottom: 0.6rem;
+}
+.build-around .picker {
+  grid-template-columns: repeat(3, 1fr);
+  max-height: 15.5rem;
+}
+.fixed-piece {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.fixed-piece .thumb {
+  flex: none;
+  width: 4.5rem;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.fixed-piece p {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  margin: 0;
+  line-height: 1.25;
+}
+.fixed-actions {
+  display: flex;
+  gap: 0.9rem;
+}
 .pref-grid .field {
   margin: 0;
 }

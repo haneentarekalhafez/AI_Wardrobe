@@ -68,6 +68,8 @@ export interface OutfitState {
   /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
   /** `round` counts Regenerate presses, which change the bag and accessory. */
   suggestion: { options: SearchOptions; index: number; round?: number } | null;
+  /** Full outfit, or looks built around one item the user fixed. Missing means Full outfit. */
+  build?: { mode: "full" | "around"; anchor: string | null };
 }
 
 export interface WardrobeStore {

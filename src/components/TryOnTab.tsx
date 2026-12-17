@@ -160,7 +160,7 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
                 onClick={save}
                 disabled={result.saved === "saving" || result.saved === "yes"}
               >
-                {result.saved === "yes" ? "Saved to My Wardrobe" : result.saved === "saving" ? "Saving…" : "Save try-on"}
+                {result.saved === "yes" ? "Saved to My Wardrobe" : result.saved === "saving" ? "Saving…" : result.saved === "failed" ? "Try saving again" : "Save try-on"}
               </button>
             )}
             <button type="button" className="link-btn" onClick={choosePhoto} disabled={working}>
@@ -170,7 +170,7 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
         )}
         {result?.saved === "failed" && (
           <p className="error-text" role="alert">
-            The try-on couldn&apos;t be saved. Check your connection and try again.
+            The try-on couldn&apos;t be saved yet. It&apos;s still here, so try again.
           </p>
         )}
         {photoError && <p className="error-text">{photoError}</p>}

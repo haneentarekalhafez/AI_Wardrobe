@@ -34,6 +34,7 @@ export function Workspace({ store, tab, go }: Props) {
   const [tryOn, setTryOn] = useState<{ id: string | null; outfit: string[] | null }>({ id: null, outfit: null });
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const [tryOns, setTryOns] = useState<SavedTryOn[]>([]);
+  const [tryOnsFailed, setTryOnsFailed] = useState(false);
   const outfits = useRef<OutfitsHandle>(null);
   const latest = useRef(0);
 
@@ -47,6 +48,17 @@ export function Workspace({ store, tab, go }: Props) {
     return list;
   }, [store]);
 
+  const loadTryOns = useCallback(async () => {
+    try {
+      const list = await store.listTryOns();
+      // Keep any saved while the list was loading.
+      setTryOns((now) => [...now.filter((t) => !list.some((x) => x.id === t.id)), ...list].sort((a, b) => b.createdAt - a.createdAt));
+      setTryOnsFailed(false);
+    } catch {
+      setTryOnsFailed(true);
+    }
+  }, [store]);
+
   const load = useCallback(async () => {
     try {
       const [, looks, outfit] = await Promise.all([refresh(), store.listLooks(), store.loadOutfit()]);
@@ -54,12 +66,12 @@ export function Workspace({ store, tab, go }: Props) {
       setLooks(looks);
       setLoadError(null);
       // Separate, so the wardrobe still opens if the saved try-ons can't be listed.
-      store.listTryOns().then(setTryOns, () => {});
+      void loadTryOns();
     } catch {
       setLoadError(LOAD_ERROR);
       setGarments((g) => g ?? []);
     }
-  }, [refresh, store]);
+  }, [refresh, store, loadTryOns]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- every update follows a request
@@ -155,6 +167,14 @@ export function Workspace({ store, tab, go }: Props) {
                   onDelete={deleteLook}
                 />
                 <SavedTryOns tryOns={tryOns} store={store} onDelete={deleteTryOn} />
+                {tryOnsFailed && (
+                  <p className="error-text" role="alert">
+                    Your saved try-ons couldn&apos;t be loaded.{" "}
+                    <button type="button" className="link-btn" onClick={() => void loadTryOns()}>
+                      Try again
+                    </button>
+                  </p>
+                )}
                 </>
               )
             }

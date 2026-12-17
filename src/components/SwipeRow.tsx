@@ -21,6 +21,8 @@ interface Props {
   onAdd: () => void;
   /** Version for pieces beside the outfit: the controls sit under the photo. */
   compact?: boolean;
+  /** The piece a look is built around: shown alone and marked Fixed. */
+  fixed?: boolean;
 }
 
 const isShort = (g: Garment) => g.type === "Shorts" || g.type === "Skirt";
@@ -34,11 +36,11 @@ function Piece({ garment }: { garment: Garment }) {
 }
 
 /** One garment row: swipe or drag on it, use the arrows, or tap a neighboring piece. */
-export function SwipeRow({ slot, items, selectedId, onSelect, filters, filter, onFilter, onAdd, compact }: Props) {
+export function SwipeRow({ slot, items, selectedId, onSelect, filters, filter, onFilter, onAdd, compact, fixed }: Props) {
   const start = useRef<{ x: number; width: number; dragging: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const label = SLOT_LABEL[slot];
-  const name = `swipe-row ${slot.toLowerCase()} ${compact ? "compact" : ""}`;
+  const name = `swipe-row ${slot.toLowerCase()} ${compact ? "compact" : ""} ${fixed ? "fixed" : ""}`;
 
   const index = Math.max(0, items.findIndex((g) => g.id === selectedId));
   const active = items[index];
@@ -124,17 +126,25 @@ export function SwipeRow({ slot, items, selectedId, onSelect, filters, filter, o
       </button>
 
       <div className="row-tools">
-        <select aria-label={`Show ${label.one} choices`} value={filter} onChange={(e) => onFilter(e.target.value)}>
-          {filters.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-        {filter === "best" && (
-          <button type="button" className="link-btn" onClick={() => onFilter("all")}>
-            Browse all
-          </button>
+        {fixed ? (
+          <span className="badge" title="You are building around this piece: it stays in every look">
+            Fixed
+          </span>
+        ) : (
+          <>
+            <select aria-label={`Show ${label.one} choices`} value={filter} onChange={(e) => onFilter(e.target.value)}>
+              {filters.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            {filter === "best" && (
+              <button type="button" className="link-btn" onClick={() => onFilter("all")}>
+                Browse all
+              </button>
+            )}
+          </>
         )}
       </div>
       <span className="sr-only" aria-live="polite">

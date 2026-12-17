@@ -303,3 +303,24 @@ test("weather costs 0.5 for the next weather on the scale and 1 for the opposite
   const top = (weather: SearchGarment["weather"]) => run({ weather: "Hot" }, [tagged(g("t", "Top", "White", []), weather), ...weatherWardrobe.slice(2, 4)]).breakdown[0].weatherCost;
   assert.deepEqual([top(["Hot"]), top(["Mild"]), top(["Cold"]), top(undefined), top(["Rainy"])], [0, 0.5, 1, 0, 1]);
 });
+
+test("build around an item: every look keeps the fixed piece and the search fills the rest", () => {
+  // Brown oxfords do not suit everyday wear, so without fixing them the search would not pick them.
+  const items = [...weatherWardrobe, ...wardrobe];
+  assert.ok(uniformCostSearch(items, opts({ occasion: "Everyday" })).ok);
+  assert.ok(!(uniformCostSearch(items, opts({ occasion: "Everyday" })) as { looks: { outfit: SearchGarment[] }[] }).looks.some((l) => l.outfit.some((x) => x.id === "b-brown-oxfords")));
+  for (const fixed of ["b-brown-oxfords", "boots", "top-red"]) {
+    const o = opts({ occasion: "Everyday", fixed });
+    const r = uniformCostSearch(items, o);
+    assert.ok(r.ok);
+    assert.equal(r.looks.length, 3);
+    assert.ok(r.looks.every((l) => l.outfit.some((x) => x.id === fixed)), fixed);
+    // The rest still varies, cheapest first, and the fixed piece's cost is counted.
+    assert.equal(new Set(r.looks.map((l) => l.outfit.map((x) => x.id).join())).size, 3);
+    assert.deepEqual(r.looks.map((l) => l.totalCost), [...r.looks.map((l) => l.totalCost)].sort((a, b) => a - b));
+  }
+  // Fixing a one-piece in a separates search changes nothing: the caller sets the outfit type.
+  assert.ok(uniformCostSearch(wardrobe, opts({ fixed: "red-dress" })).ok);
+  const dress = uniformCostSearch(wardrobe, opts({ outfitType: "one-piece", fixed: "red-dress" }));
+  assert.ok(dress.ok && dress.looks.every((l) => l.outfit[0].id === "red-dress"));
+});
