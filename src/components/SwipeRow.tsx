@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { SLOT_LABEL, type Slot } from "@/lib/labels";
 import type { Garment } from "@/lib/store";
 import { useObjectUrl } from "@/lib/useObjectUrl";
-import { photoBox } from "./SwipeHint";
 
 interface Props {
   slot: Slot;
@@ -18,9 +17,7 @@ interface Props {
   onAdd: () => void;
   /** Version for pieces beside the outfit. */
   compact?: boolean;
-  /** The mouse is over the piece, or a finger touched it, or it got keyboard focus, and there are others to swipe to. */
-  onHint?: (track: HTMLElement) => void;
-  /** A swipe started, or changed the piece (or a touch turned into scrolling). */
+  /** A swipe started, or changed the piece. */
   onSwipe?: () => void;
 }
 
@@ -40,7 +37,7 @@ function Piece({ garment }: { garment: Garment }) {
  * with a trackpad, or use the arrow keys once it has focus. Only the chosen piece shows; the next
  * one slides in during a swipe.
  */
-export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact, onHint, onSwipe }: Props) {
+export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact, onSwipe }: Props) {
   const start = useRef<{ x: number; width: number; dragging: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -51,15 +48,8 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
   const go = (step: number) => {
     const next = items[index + step];
     if (!next) return;
-    setHovered(true);
     onSwipe?.();
     onSelect(next.id);
-  };
-  // One hint each time the mouse comes over the piece; none while it stays there, or after a swipe.
-  // (An attribute on the row, since it never changes what is rendered.)
-  const setHovered = (on: boolean) => track.current?.toggleAttribute("data-hovered", on);
-  const offer = () => {
-    if (items.length > 1 && track.current) onHint?.(track.current);
   };
   const latest = useRef(go);
   useEffect(() => {
@@ -127,31 +117,18 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
             go(e.key === "ArrowRight" ? 1 : -1);
           }
         }}
-        // Pieces the hint may point at when the screen opens.
+        // Pieces the swipe hint may point at.
         data-more={items.length > 1 || undefined}
-        onFocus={(e) => e.currentTarget.matches(":focus-visible") && offer()}
-        onPointerLeave={() => setHovered(false)}
         onPointerDown={(e) => {
-          if (e.pointerType !== "mouse") offer();
           if (e.button === 0) start.current = { x: e.clientX, width: e.currentTarget.clientWidth, dragging: false };
         }}
         onPointerMove={(e) => {
           const s = start.current;
-          if (!s) {
-            // The row is wider than its piece: only the photo itself counts.
-            const photo = e.pointerType === "mouse" && !e.currentTarget.hasAttribute("data-hovered") && e.currentTarget.querySelector<HTMLImageElement>(".current img");
-            const box = photo && photoBox(photo);
-            if (box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) {
-              setHovered(true);
-              offer();
-            }
-            return;
-          }
+          if (!s) return;
           const dx = e.clientX - s.x;
           if (!s.dragging && Math.abs(dx) < 8) return;
           if (!s.dragging) {
             s.dragging = true;
-            setHovered(true);
             onSwipe?.();
             e.currentTarget.setPointerCapture(e.pointerId);
           }
@@ -162,7 +139,6 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
         onPointerCancel={() => {
           start.current = null;
           setDrag(null);
-          onSwipe?.();
         }}
       >
         {items.map((g, i) => {

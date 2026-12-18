@@ -1051,108 +1051,51 @@ main h2 {
   opacity: 0;
   pointer-events: none;
 }
-/* A hand beside a piece, showing the swipe once. It never takes the gesture. */
+/* A hand beside one piece, showing the swipe once. Only the hand and its label, no box. */
 .swipe-hint {
-  --sweep: 1.1s 0.45s cubic-bezier(0.45, 0, 0.15, 1) both;
   position: absolute;
   z-index: 3;
   width: max-content;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgb(255 255 255 / 94%);
-  box-shadow: 0 6px 18px rgb(21 20 15 / 10%);
-  padding: 0.45rem 0.75rem 0.4rem;
-  font-size: 0.78rem;
+  padding: 0.2rem;
+  color: var(--ink);
+  font-size: 0.8rem;
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
   transition: opacity 0.45s;
-  animation: hint-in 0.25s ease-out;
+  animation: hint-in 0.3s ease-out;
 }
 .swipe-hint.leaving {
   opacity: 0;
 }
-.hint-motion {
-  position: relative;
+.swipe-hint svg {
   display: block;
-  width: 6.2rem;
-  height: 2.1rem;
-  margin: 0 auto 0.1rem;
-}
-/* From where the finger started (right, faded) to the fingertip (left, solid). */
-.hint-trail {
-  position: absolute;
-  top: 0.22rem;
-  left: 0.6rem;
-  width: 3.6rem;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), rgb(43 61 240 / 35%) 45%, transparent);
-  animation:
-    hint-trail var(--sweep),
-    hint-fade 0.7s 1.7s both;
-}
-.hint-hand {
-  position: absolute;
-  top: 0;
-  left: 0.35rem;
-  width: 2.05rem;
+  width: 1.9rem;
+  margin: 0 auto 0.15rem;
   fill: var(--paper);
   stroke: var(--ink);
   stroke-width: 1.7;
   stroke-linejoin: round;
-  stroke-linecap: round;
-  animation:
-    hint-in 0.3s 0.1s both,
-    hint-sweep var(--sweep);
-}
-.hint-lines {
-  fill: none;
-  stroke-width: 1.4;
+  animation: hint-glide 1.2s 0.45s cubic-bezier(0.45, 0, 0.15, 1) both;
 }
 @keyframes hint-in {
   from {
     opacity: 0;
   }
 }
-@keyframes hint-sweep {
+@keyframes hint-glide {
   from {
-    transform: translateX(3.3rem);
-  }
-}
-@keyframes hint-trail {
-  from {
-    clip-path: inset(0 0 0 100% round 999px);
+    transform: translateX(1.3rem);
   }
   to {
-    clip-path: inset(0 round 999px);
+    transform: translateX(-1.3rem);
   }
 }
-@keyframes hint-fade {
-  to {
-    opacity: 0.35;
-  }
-}
-@container outfit (max-width: 600px) {
-  .swipe-hint {
-    padding: 0.3rem 0.5rem;
-    font-size: 0.68rem;
-  }
-  .hint-motion {
-    height: 1.85rem;
-    margin-bottom: 0;
-  }
-  .hint-hand {
-    width: 1.8rem;
-  }
-}
-/* A still hand with its trail. */
 @media (prefers-reduced-motion: reduce) {
   .swipe-hint,
-  .hint-trail,
-  .hint-hand {
+  .swipe-hint svg {
     animation: none;
   }
 }

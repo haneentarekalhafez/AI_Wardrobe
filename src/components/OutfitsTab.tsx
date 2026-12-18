@@ -193,8 +193,6 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const [lookIndex, setLookIndex] = useState(restored?.index ?? 0);
   const [swaps, setSwaps] = useState<Swaps>(restored?.swaps ?? {});
   const hint = useRef<SwipeHintHandle>(null);
-  // Whether the hint was shown, or not needed any more, since this screen was opened.
-  const introduced = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [build, setBuild] = useState<Build>(initial?.build ?? { mode: "full", anchor: null });
   // Choosing the item to build around: shown until one is chosen, and again for Replace.
@@ -325,15 +323,12 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const worn: PieceKey[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
   const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
 
-  // Opening this screen with an outfit on it shows the swipe hint once, at a piece with alternatives,
-  // as soon as that piece's photo is loaded and in view (on a phone the preview is further down).
+  // The first time an outfit with alternatives is in view (on a phone the preview is further down), and
+  // its photos are loaded, the swipe hint shows. Once per browser.
   const ready = active && rows.every(corePiece);
   useEffect(() => {
     if (!ready) return;
-    introduced.current = false;
-    const timer = setInterval(() => {
-      if (introduced.current || hint.current?.introduce()) clearInterval(timer);
-    }, 400);
+    const timer = setInterval(() => hint.current?.introduce() && clearInterval(timer), 400);
     const shownHint = hint.current;
     return () => {
       clearInterval(timer);
@@ -344,6 +339,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   /** Shows a look with its own pieces, including the ones swapped in it. */
   function showLook(next: Run, i: number) {
     if (!next.result.ok) return;
+    hint.current?.dismiss();
     const own = Object.fromEntries(next.result.looks[i].outfit.map((g) => [g.category, g.id])) as PerSlot<string>;
     setPicked((p) => ({ ...p, ...own }));
     setOutfitType(next.options.outfitType);
@@ -478,14 +474,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         selectedId={current?.id}
         onSelect={(id) => select(key, id)}
         onAdd={onAdd}
-        onHint={(track) => {
-          introduced.current = true;
-          hint.current?.show(track);
-        }}
-        onSwipe={() => {
-          introduced.current = true;
-          hint.current?.dismiss();
-        }}
+        onSwipe={() => hint.current?.swiped()}
       />
     );
   }
