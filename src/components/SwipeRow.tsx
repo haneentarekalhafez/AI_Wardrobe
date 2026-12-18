@@ -17,10 +17,10 @@ interface Props {
   onAdd: () => void;
   /** Version for pieces beside the outfit. */
   compact?: boolean;
-  /** Touched, pressed or focused, when there are other pieces to swipe to. */
-  onTouch?: (track: HTMLElement, mouse: boolean) => void;
-  /** A swipe started, or (done) changed the piece. */
-  onSwipe?: (done: boolean) => void;
+  /** Tapped (or focused from the keyboard), when there are other pieces to swipe to. */
+  onTap?: (track: HTMLElement) => void;
+  /** A swipe started, or changed the piece. */
+  onSwipe?: () => void;
 }
 
 
@@ -39,7 +39,7 @@ function Piece({ garment }: { garment: Garment }) {
  * with a trackpad, or use the arrow keys once it has focus. Only the chosen piece shows; the next
  * one slides in during a swipe.
  */
-export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact, onTouch, onSwipe }: Props) {
+export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact, onTap, onSwipe }: Props) {
   const start = useRef<{ x: number; width: number; dragging: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -50,11 +50,11 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
   const go = (step: number) => {
     const next = items[index + step];
     if (!next) return;
-    onSwipe?.(true);
+    onSwipe?.();
     onSelect(next.id);
   };
-  const touched = (mouse: boolean) => {
-    if (items.length > 1 && track.current) onTouch?.(track.current, mouse);
+  const tapped = () => {
+    if (items.length > 1 && track.current) onTap?.(track.current);
   };
   const latest = useRef(go);
   useEffect(() => {
@@ -105,6 +105,7 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
   const end = () => {
     const s = start.current;
     start.current = null;
+    if (s && !s.dragging) tapped();
     if (drag !== null && s && Math.abs(drag) > s.width * 0.12) go(drag < 0 ? 1 : -1);
     setDrag(null);
   };
@@ -122,10 +123,9 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
             go(e.key === "ArrowRight" ? 1 : -1);
           }
         }}
-        // From the keyboard; a press is handled below.
-        onFocus={(e) => e.currentTarget.matches(":focus-visible") && touched(!window.matchMedia("(hover: none)").matches)}
+        // From the keyboard; a tap ends in onPointerUp.
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && tapped()}
         onPointerDown={(e) => {
-          touched(e.pointerType === "mouse");
           if (e.button === 0) start.current = { x: e.clientX, width: e.currentTarget.clientWidth, dragging: false };
         }}
         onPointerMove={(e) => {
@@ -135,7 +135,7 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
           if (!s.dragging && Math.abs(dx) < 8) return;
           if (!s.dragging) {
             s.dragging = true;
-            onSwipe?.(false);
+            onSwipe?.();
             e.currentTarget.setPointerCapture(e.pointerId);
           }
           // Resist at both ends of the row.

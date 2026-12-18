@@ -457,8 +457,8 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         selectedId={current?.id}
         onSelect={(id) => select(key, id)}
         onAdd={onAdd}
-        onTouch={(track, mouse) => look && hint.current?.show(track, mouse)}
-        onSwipe={(done) => (done ? hint.current?.learned() : hint.current?.hide())}
+        onTap={(track) => hint.current?.show(track)}
+        onSwipe={() => hint.current?.dismiss()}
       />
     );
   }

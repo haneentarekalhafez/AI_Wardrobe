@@ -3,23 +3,10 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 
 export interface SwipeHintHandle {
-  /** The user touched (or with a mouse, pressed) a row that has other pieces. */
-  show: (track: HTMLElement, mouse: boolean) => void;
-  /** A swipe started. */
-  hide: () => void;
-  /** A swipe changed the piece: the hint is not needed any more. */
-  learned: () => void;
-}
-
-/** Remembered in this browser once the user has swiped. */
-const KEY = "wardrobe-swipe-learned";
-let learnedHere = false;
-function hasLearned() {
-  try {
-    return learnedHere || localStorage.getItem(KEY) === "1";
-  } catch {
-    return learnedHere;
-  }
+  /** The user tapped a row that has other pieces. */
+  show: (track: HTMLElement) => void;
+  /** A swipe started: the hint goes at once. */
+  dismiss: () => void;
 }
 
 interface Box {
@@ -74,46 +61,49 @@ function place(hint: HTMLElement, track: HTMLElement) {
   hint.style.top = `${best.y - area.top}px`;
 }
 
-/** A small hand beside a piece that slides left and right once, to show that the piece can be swiped. */
+/**
+ * A small hand beside the tapped piece that swipes sideways once, with a trail behind its finger, and
+ * fades away. It only demonstrates: the piece stays, and the hint never takes the gesture.
+ */
 export function SwipeHint({ ref }: { ref?: Ref<SwipeHintHandle> }) {
   const el = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState<{ n: number; track: HTMLElement; mouse: boolean } | null>(null);
-  const [on, setOn] = useState(false);
+  // `n` restarts the animation on every tap.
+  const [shown, setShown] = useState<{ n: number; track: HTMLElement; leaving: boolean } | null>(null);
+  const count = useRef(0);
 
   useImperativeHandle(ref, () => ({
-    show(track, mouse) {
-      if (hasLearned()) return;
-      setShown((s) => ({ n: (s?.n ?? 0) + 1, track, mouse }));
-      setOn(true);
-    },
-    hide: () => setOn(false),
-    learned() {
-      setOn(false);
-      learnedHere = true;
-      try {
-        localStorage.setItem(KEY, "1");
-      } catch {
-        // Storage is blocked: remembered until the page closes.
-      }
-    },
+    show: (track) => setShown({ n: ++count.current, track, leaving: false }),
+    dismiss: () => setShown(null),
   }));
+  const n = shown?.n;
+  const track = shown?.track;
   useLayoutEffect(() => {
-    if (shown && el.current) place(el.current, shown.track);
-  }, [shown]);
+    if (track && el.current) place(el.current, track);
+  }, [n, track]);
   useEffect(() => {
-    if (!on) return;
-    const timer = setTimeout(() => setOn(false), 3200);
-    return () => clearTimeout(timer);
-  }, [on, shown]);
+    if (!n) return;
+    const leave = setTimeout(() => setShown((s) => (s?.n === n ? { ...s, leaving: true } : s)), 2600);
+    const gone = setTimeout(() => setShown((s) => (s?.n === n ? null : s)), 3100);
+    return () => {
+      clearTimeout(leave);
+      clearTimeout(gone);
+    };
+  }, [n]);
 
   if (!shown) return null;
   return (
     // Screen readers already hear this from the row's own label.
-    <div ref={el} className={`swipe-hint ${on ? "on" : ""}`} aria-hidden>
-      <svg key={shown.n} viewBox="0 0 24 24">
-        <path d="M9 11.5V4.6a1.6 1.6 0 0 1 3.2 0v5.2l5 .9a2.4 2.4 0 0 1 2 2.7l-.7 4.6a3.4 3.4 0 0 1-3.4 2.9h-3a4 4 0 0 1-3.1-1.5l-4-5a1.5 1.5 0 0 1 2.2-2z" />
-      </svg>
-      <span>{shown.mouse ? "Drag" : "Swipe"} for more options</span>
+    <div key={n} ref={el} className={`swipe-hint ${shown.leaving ? "leaving" : ""}`} aria-hidden>
+      <span className="hint-motion">
+        <span className="hint-trail" />
+        <svg className="hint-hand" viewBox="0 0 32 32">
+          <g transform="rotate(-35 16 16)">
+            <path d="M11 17.4V6.3a2.3 2.3 0 0 1 4.6 0v6.9a2.1 2.1 0 0 1 4.2.4v.7a2.05 2.05 0 0 1 4.1.5v.7a1.95 1.95 0 0 1 3.9.4v5c0 5-3.2 8.1-8 8.1h-1.6c-2.8 0-4.7-1-6.3-3.1l-5.5-6.1c-.9-1.2-.7-2.6.3-3.3 1-.7 2.3-.4 3.1.4z" />
+            <path className="hint-lines" d="M19.8 14.3v2.6M23.9 15.5v2.1" />
+          </g>
+        </svg>
+      </span>
+      Swipe for more options
     </div>
   );
 }
