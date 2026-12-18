@@ -890,28 +890,36 @@ main h2 {
 .swipe-row.short {
   --h: calc(215 * var(--u));
 }
+/* Beside the outfit: the neighboring pieces show as slivers at the edges. */
 .swipe-row.compact {
   --h: 170px;
-  --step: 100cqw;
-  padding-bottom: 2.6rem;
+  --step: 70cqw;
+  padding-bottom: 0.4rem;
   box-sizing: content-box;
+}
+.swipe-row.compact.fixed {
+  padding-bottom: 2rem;
 }
 /* The layer: shoulder height, beside the top and tucked a little behind it. */
 .swipe-row.compact.outerwear {
   --h: calc(275 * var(--u));
-  --step: 100%;
+  --step: 88%;
   container-type: normal;
   position: absolute;
   top: 0.75rem;
   right: calc(50% + 70 * var(--u));
   width: min(205 * var(--u), 50% - 70 * var(--u) - 4px);
 }
+/* The current coat sits against the top; the one before it peeks in on the left. */
 .swipe-row.outerwear .swipe-item {
-  width: 100%;
+  left: 60%;
+  width: 80%;
   justify-content: flex-end;
 }
-.outerwear .row-tools,
-.outerwear .arrow {
+.swipe-row.outerwear .swipe-item.peek.after {
+  opacity: 0;
+}
+.outerwear .row-tools {
   z-index: 3;
 }
 /* Only the top's own photo takes swipes there, so the layer behind it can be swiped too. */
@@ -919,7 +927,7 @@ main h2 {
   pointer-events: none;
 }
 .with-coat .rows .swipe-row:not(:first-child),
-.with-coat .rows .swipe-row:first-child :is(.current img, .peek.after, button, select) {
+.with-coat .rows .swipe-row:first-child :is(.current img, .peek.after, button) {
   pointer-events: auto;
 }
 /* Controls and neighbors make room on the side that is taken. */
@@ -936,7 +944,15 @@ main h2 {
   user-select: none;
 }
 .compact .swipe-track {
-  bottom: 2.6rem;
+  bottom: 0.4rem;
+}
+.compact.fixed .swipe-track {
+  bottom: 2rem;
+}
+.swipe-track:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 .swipe-track.dragging {
   cursor: grabbing;
@@ -955,7 +971,13 @@ main h2 {
     opacity 0.28s;
 }
 .compact .swipe-item {
-  width: 92cqw;
+  width: 62cqw;
+}
+.compact .swipe-item.peek.after {
+  justify-content: flex-start;
+}
+.compact .swipe-item.peek.before {
+  justify-content: flex-end;
 }
 .dragging .swipe-item {
   transition: none;
@@ -963,9 +985,6 @@ main h2 {
 .swipe-item.peek {
   opacity: 0.38;
   cursor: pointer;
-}
-.compact .swipe-item.peek {
-  opacity: 0;
 }
 .swipe-item img {
   height: 100%;
@@ -1029,19 +1048,6 @@ main h2 {
 .arrow.next {
   right: 0.75rem;
 }
-.compact .arrow {
-  top: auto;
-  bottom: 0;
-  translate: none;
-  width: 2rem;
-  height: 2.4rem;
-}
-.compact .arrow.prev {
-  left: 0;
-}
-.compact .arrow.next {
-  right: 0;
-}
 .row-tools {
   position: absolute;
   z-index: 2;
@@ -1064,10 +1070,6 @@ main h2 {
   right: 0.9rem;
   align-items: flex-end;
 }
-.with-coat .rows .swipe-row:first-child .arrow.prev {
-  left: auto;
-  right: 3.75rem;
-}
 .with-coat .rows .bottom .row-tools {
   top: calc(100 * var(--u));
 }
@@ -1075,19 +1077,6 @@ main h2 {
 .swipe-row.outerwear .row-tools {
   left: 0;
   right: 4.25rem;
-}
-.swipe-row.outerwear .arrow.prev {
-  left: -2rem;
-}
-.swipe-row.outerwear .arrow.next {
-  right: 2.25rem;
-}
-.with-side .rows .swipe-row:not(:first-child) .arrow.next {
-  right: auto;
-  left: 3.75rem;
-}
-.one-piece .arrow {
-  top: calc(115 * var(--u));
 }
 .empty-row {
   height: auto;
@@ -1427,44 +1416,9 @@ a:focus-visible {
   .with-coat .rows .swipe-row:first-child .row-tools {
     right: 0.6rem;
   }
-  .with-coat .rows .swipe-row:first-child .arrow.prev {
-    left: auto;
-    right: 2.5rem;
-  }
-  .with-side .rows .swipe-row:not(:first-child) .arrow.next {
-    right: auto;
-    left: 2.5rem;
-  }
-  /* Beside the outfit there is little room: arrows sit on the photo, the filter below it. */
-  .side .arrow {
-    bottom: 5.2rem;
-    width: 1.9rem;
-  }
-  .side .arrow.prev {
-    left: -0.5rem;
-  }
-  .side .arrow.next {
-    right: -0.5rem;
-  }
   .side .row-tools {
     left: 0;
     right: 0;
-  }
-  .swipe-row.outerwear {
-    padding-bottom: 4.2rem;
-  }
-  .swipe-row.outerwear .swipe-track {
-    bottom: 4.2rem;
-  }
-  .swipe-row.outerwear .arrow {
-    bottom: 1.9rem;
-  }
-  .swipe-row.outerwear .arrow.prev {
-    left: 0.6rem;
-  }
-  .swipe-row.outerwear .arrow.next {
-    right: auto;
-    left: 3.6rem;
   }
   .swipe-row.outerwear .row-tools {
     left: 0.25rem;
@@ -1473,9 +1427,6 @@ a:focus-visible {
   }
   .with-coat .rows .bottom .row-tools {
     top: calc(145 * var(--u));
-  }
-  .with-coat .rows .bottom .arrow {
-    top: 68%;
   }
   .card-name {
     white-space: normal;
@@ -2144,4 +2095,21 @@ a:focus-visible {
   font-weight: 700;
   line-height: 1.5;
   text-align: center;
+}
+
+/* + Accessory: which accessory type to add, from the ones in the wardrobe. */
+.accessory-types {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: -0.5rem;
+  padding: 0 1rem 1.25rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.accessory-types .chip {
+  min-height: 2.4rem;
+  font-weight: 600;
 }

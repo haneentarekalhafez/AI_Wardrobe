@@ -201,22 +201,28 @@ export function stepCost(state: SearchGarment[], g: SearchGarment, { occasion, s
 
 const byId = (a: SearchGarment, b: SearchGarment) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** The pieces that make a look a different outfit: its top and bottom, or its one-piece. Shoes, a coat or an accessory alone do not. */
+/**
+ * The pieces that make a look a different outfit: its top and bottom, or its one-piece. Shoes or a
+ * coat alone do not, and bags and accessories are not part of the search at all. A fixed piece
+ * (Build around an item) is the same in every look, so it is left out; if that leaves no main
+ * garment (a fixed one-piece), the other clothes decide instead.
+ */
 const MAIN: ReadonlySet<Category> = new Set<Category>(["Top", "Bottom", "One-piece"]);
-export const mainKey = (outfit: SearchGarment[]) =>
-  outfit
-    .filter((g) => MAIN.has(g.category))
-    .map((g) => g.id)
-    .join("+");
+export function mainKey(outfit: SearchGarment[], fixed?: string) {
+  const free = outfit.filter((g) => g.id !== fixed);
+  const main = free.filter((g) => MAIN.has(g.category));
+  return (main.length ? main : free).map((g) => g.id).join("+");
+}
 
 /**
  * Complete outfits leave the queue cheapest first. A look is kept only if its main garments differ
  * from every earlier look's, so the looks vary when the wardrobe allows it; an outfit that only
  * changes the shoes or the coat is kept aside, and fills the remaining looks only when there are not
- * enough different main garments. `round` (Regenerate) asks for the next `maxLooks` different
- * outfits, starting again from the cheapest when they run out.
+ * enough different main garments. `shown` (Regenerate) lists the main garments of looks shown
+ * before: those come last, so the looks are new ones as long as the wardrobe has them, and once
+ * every combination was shown the cheapest come back first.
  */
-export function uniformCostSearch(garments: SearchGarment[], options: SearchOptions, maxLooks = 3, round = 0): SearchResult {
+export function uniformCostSearch(garments: SearchGarment[], options: SearchOptions, maxLooks = 3, shown: readonly string[] = []): SearchResult {
   const order = searchOrder(options);
   const missing = order.filter((c) => !garments.some((g) => g.category === c));
   if (missing.length) return { ok: false, missing };
@@ -231,12 +237,13 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
   const frontier = new PriorityQueue();
   frontier.push({ pieces: [], breakdown: [], cost: 0, seq: seq++ });
   const trace: (TraceEntry & { goal?: Look })[] = [];
-  const varied: Look[] = [];
+  const before = new Set(shown);
+  const fresh: Look[] = [];
+  const again: Look[] = [];
   const repeats: Look[] = [];
   const seen = new Set<string>();
-  const wanted = (round + 1) * maxLooks;
 
-  while (frontier.size > 0 && varied.length < wanted) {
+  while (frontier.size > 0 && fresh.length < maxLooks) {
     const node = frontier.pop()!;
     const isGoal = node.pieces.length === order.length;
     const entry: TraceEntry & { goal?: Look } = {
@@ -249,12 +256,13 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
     trace.push(entry);
     if (isGoal) {
       const look: Look = { outfit: node.pieces, breakdown: node.breakdown, totalCost: node.cost };
-      const key = mainKey(node.pieces);
+      const key = mainKey(node.pieces, fixed?.id);
       if (seen.has(key)) {
         if (repeats.length < maxLooks) repeats.push(look);
       } else {
         seen.add(key);
-        varied.push(look);
+        if (!before.has(key)) fresh.push(look);
+        else if (again.length < maxLooks) again.push(look);
       }
       entry.goal = look;
       continue;
@@ -270,11 +278,8 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
     }
   }
 
-  // This round's different outfits; if they ran out, start over, and top up with the closest repeats.
-  const pages = Math.max(1, Math.ceil(varied.length / maxLooks));
-  const start = (varied.length >= wanted ? round : round % pages) * maxLooks;
-  const looks = varied.slice(start, start + maxLooks);
-  for (const r of repeats) if (looks.length < maxLooks) looks.push(r);
+  // New outfits first, then ones shown before, then near-repeats, each cheapest first.
+  const looks = [...fresh, ...again, ...repeats].slice(0, maxLooks);
   const number = new Map(looks.map((l, i) => [l, i + 1]));
   const steps = trace.map(({ goal, ...t }) => ({ ...t, look: goal ? (number.get(goal) ?? 0) : 0 }));
   return { ok: true, looks, trace: steps, generated: seq };

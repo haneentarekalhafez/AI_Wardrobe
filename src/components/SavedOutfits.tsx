@@ -12,8 +12,9 @@ interface Props {
   onDelete: (look: SavedLook) => void;
 }
 
-// Collage order: what reads as an outfit first.
+// Collage order: what reads as an outfit first. "Extra" stands for every accessory ("Extra:Scarf", …).
 const ORDER = ["Outerwear", "Top", "One-piece", "Bottom", "Shoes", "Bag", "Extra"];
+const rank = (key: string) => ORDER.indexOf(key.startsWith("Extra") ? "Extra" : key);
 
 export const outfitName = (look: SavedLook, looks: SavedLook[]) => look.name || `Outfit ${looks.indexOf(look) + 1}`;
 
@@ -25,7 +26,10 @@ export function SavedOutfits({ looks, garments, onOpen, onRename, onDelete }: Pr
   const cards = looks
     .map((look) => ({
       look,
-      items: ORDER.flatMap((slot) => garments.find((g) => g.id === look.pieces[slot as keyof SavedLook["pieces"]]) ?? []),
+      items: Object.entries(look.pieces)
+        .filter(([key]) => rank(key) >= 0)
+        .sort(([a], [b]) => rank(a) - rank(b))
+        .flatMap(([, id]) => garments.find((g) => g.id === id) ?? []),
     }))
     .filter((c) => c.items.length);
   if (!cards.length) return null;

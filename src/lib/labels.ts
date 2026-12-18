@@ -119,6 +119,19 @@ export type Slot = Exclude<Category, "Accessory"> | "Bag" | "Extra";
 export const slotOf = (g: { category: Category; type: SavedType }): Slot =>
   g.category !== "Accessory" ? g.category : BAG_TYPES.has(g.type) ? "Bag" : "Extra";
 
+/**
+ * Accessories other than bags each have a place per type, so one outfit can hold a scarf and a
+ * belt: "Extra:Scarf", "Extra:Belt". Older names group with their type (a hijab is a Scarf).
+ */
+export type AccessoryKey = `Extra:${string}`;
+export const accessoryKey = (g: { type: SavedType }): AccessoryKey => `Extra:${typeGroup(g.type)}`;
+export const isAccessoryKey = (key: string): key is AccessoryKey => key.startsWith("Extra:");
+/** The type's name on its button: "Scarf / Hijab", "Hat", "Belt", "Jewelry". */
+export const accessoryLabel = (key: AccessoryKey) => {
+  const type = key.slice("Extra:".length) as SavedType;
+  return type === "Scarf" ? typeLabel(type) : type;
+};
+
 export const SLOT_LABEL: Record<Slot, { one: string; all: string }> = {
   Top: { one: "top", all: "All tops" },
   Bottom: { one: "bottom", all: "All bottoms" },

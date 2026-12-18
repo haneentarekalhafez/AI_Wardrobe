@@ -1,12 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SLOT_LABEL, type Slot } from "@/lib/labels";
 import type { Garment } from "@/lib/store";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
 interface Props {
   slot: Slot;
+  /** The place this row fills, when it is not the slot itself (one accessory type, "Extra:Scarf"). */
+  slotKey?: string;
+  /** The row's own name, when it is not the slot's (an accessory type). */
+  label?: { one: string; all: string };
   items: Garment[];
   selectedId: string | undefined;
   onSelect: (id: string) => void;
@@ -27,18 +31,60 @@ function Piece({ garment }: { garment: Garment }) {
   return url && <img src={url} alt={garment.name} draggable={false} className={useCutout ? "" : "photo"} />;
 }
 
-/** One garment row: swipe or drag on it, use the arrows, or tap a neighboring piece. */
-export function SwipeRow({ slot, items, selectedId, onSelect, onAdd, compact, fixed }: Props) {
+/**
+ * One garment row, with no buttons: swipe it on a phone, drag it with the mouse, scroll sideways
+ * with a trackpad, use the arrow keys once it has focus, or tap a neighboring piece peeking in.
+ */
+export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact, fixed }: Props) {
   const start = useRef<{ x: number; width: number; dragging: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
-  const label = SLOT_LABEL[slot];
+  const track = useRef<HTMLDivElement>(null);
   const name = `swipe-row ${slot.toLowerCase()} ${compact ? "compact" : ""} ${fixed ? "fixed" : ""}`;
 
   const index = Math.max(0, items.findIndex((g) => g.id === selectedId));
   const active = items[index];
+  const go = (step: number) => {
+    const next = items[index + step];
+    if (next) onSelect(next.id);
+  };
+  const latest = useRef(go);
+  useEffect(() => {
+    latest.current = go;
+  });
+
+  // A sideways trackpad scroll (or Shift + mouse wheel) moves one piece per gesture. Up and down
+  // still scroll the page. React's own wheel listener is passive, so this one is added here.
+  const hasTrack = !!active;
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let sum = 0;
+    let last = 0;
+    let moved = false;
+    const onWheel = (e: WheelEvent) => {
+      const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+      if (Math.abs(dx) <= Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
+      e.preventDefault();
+      // A pause ends the gesture (and its momentum); until then one step is enough.
+      if (e.timeStamp - last > 180) {
+        sum = 0;
+        moved = false;
+      }
+      last = e.timeStamp;
+      if (moved) return;
+      sum += dx;
+      if (Math.abs(sum) >= 40) {
+        moved = true;
+        latest.current(sum > 0 ? 1 : -1);
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [hasTrack]);
+
   if (!active) {
     return (
-      <div className={`${name} empty-row`} data-slot={slot}>
+      <div className={`${name} empty-row`} data-slot={slotKey}>
         <p>{label.all.replace("All ", "No ")} yet</p>
         <button type="button" className="btn btn-ghost btn-small" onClick={onAdd}>
           Add item
@@ -47,10 +93,6 @@ export function SwipeRow({ slot, items, selectedId, onSelect, onAdd, compact, fi
     );
   }
 
-  const go = (step: number) => {
-    const next = items[index + step];
-    if (next) onSelect(next.id);
-  };
   const end = () => {
     const s = start.current;
     start.current = null;
@@ -59,9 +101,18 @@ export function SwipeRow({ slot, items, selectedId, onSelect, onAdd, compact, fi
   };
 
   return (
-    <div className={`${name} ${isShort(active) ? "short" : ""}`} data-slot={slot} role="group" aria-label={label.all.replace("All ", "")}>
+    <div className={`${name} ${isShort(active) ? "short" : ""}`} data-slot={slotKey} role="group" aria-label={label.all.replace("All ", "")}>
       <div
+        ref={track}
         className={`swipe-track ${drag === null ? "" : "dragging"}`}
+        tabIndex={items.length > 1 ? 0 : -1}
+        aria-label={items.length > 1 ? `${active.name}. Swipe or use the arrow keys for another ${label.one}.` : active.name}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            go(e.key === "ArrowRight" ? 1 : -1);
+          }
+        }}
         onPointerDown={(e) => {
           if (e.button === 0) start.current = { x: e.clientX, width: e.currentTarget.clientWidth, dragging: false };
         }}
@@ -99,23 +150,6 @@ export function SwipeRow({ slot, items, selectedId, onSelect, onAdd, compact, fi
           );
         })}
       </div>
-
-      <button type="button" className="arrow prev" onClick={() => go(-1)} disabled={index === 0} aria-label={`Previous ${label.one}`}>
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path d="M15 5l-7 7 7 7" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        className="arrow next"
-        onClick={() => go(1)}
-        disabled={index === items.length - 1}
-        aria-label={`Next ${label.one}`}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
 
       {fixed && (
         <div className="row-tools">

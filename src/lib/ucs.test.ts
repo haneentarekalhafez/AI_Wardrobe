@@ -352,25 +352,44 @@ test("looks vary their main garments; shoes, a coat or an accessory alone is not
   assert.equal(new Set(r2.looks.map((l) => mainKey(l.outfit))).size, 3);
 });
 
-test("Regenerate brings the next different outfits, then starts over", () => {
+test("Regenerate brings outfits not shown yet, then starts over", () => {
   const items = [
     ...["White", "Gray", "Black"].map((c, i) => g(`t${i}`, "Top", c as Color, ["Casual"])),
     ...["Blue", "Beige"].map((c, i) => g(`b${i}`, "Bottom", c as Color, ["Casual"])),
     g("s", "Shoes", "White", ["Casual"]),
   ];
   const o = opts({ occasion: "Everyday" });
-  const page = (round: number) => {
-    const r = uniformCostSearch(items, o, 3, round);
+  const keys = (shown: string[], extra: Partial<SearchOptions> = {}) => {
+    const r = uniformCostSearch(items, { ...o, ...extra }, 3, shown);
     assert.ok(r.ok);
     return r.looks.map((l) => mainKey(l.outfit));
   };
-  const [a, b, c] = [page(0), page(1), page(2)];
-  // 3 tops x 2 bottoms = 6 outfits: two rounds of three, all different, then the first round again.
+  const a = keys([]);
+  const b = keys(a);
+  // 3 tops x 2 bottoms = 6 outfits: two rounds of three, all different, then the first three again.
   assert.equal(new Set([...a, ...b]).size, 6);
-  assert.deepEqual(c, a);
+  assert.deepEqual(keys([...a, ...b]), a);
+  // A different ranking (here a chosen accessory) still avoids what was shown.
+  const c = keys(a, { accessories: [g("belt", "Accessory", "Red", ["Casual"])] });
+  assert.ok(!c.some((k) => a.includes(k)));
+  // Only part left: the new ones first, then the cheapest shown before.
+  const d = keys([...a, b[0], b[1]]);
+  assert.equal(d[0], b[2]);
   // A fixed piece stays in every look of every round.
-  for (const round of [0, 1]) {
-    const r = uniformCostSearch(items, { ...o, fixed: "t2" }, 3, round);
+  for (const shown of [[], a]) {
+    const r = uniformCostSearch(items, { ...o, fixed: "t2" }, 3, shown);
     assert.ok(r.ok && r.looks.every((l) => l.outfit.some((x) => x.id === "t2")));
   }
+});
+
+test("building around a one-piece varies the shoes and coat instead", () => {
+  const items = [
+    g("d", "One-piece", "Black", ["Casual"]),
+    g("d2", "One-piece", "White", ["Casual"]),
+    ...["White", "Black", "Beige"].map((c, i) => g(`s${i}`, "Shoes", c as Color, ["Casual"])),
+  ];
+  const r = uniformCostSearch(items, opts({ outfitType: "one-piece", fixed: "d" }));
+  assert.ok(r.ok);
+  assert.ok(r.looks.every((l) => l.outfit.some((x) => x.id === "d")));
+  assert.equal(new Set(r.looks.map((l) => l.outfit.find((x) => x.category === "Shoes")!.id)).size, 3);
 });

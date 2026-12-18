@@ -1,11 +1,25 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { CATEGORIES, CATEGORY_LABEL, OCCASIONS, STYLES, WEATHERS, slotOf, type Category, type Slot } from "@/lib/labels";
-import { newId, type Garment, type OutfitState, type SavedLook, type WardrobeStore } from "@/lib/store";
+import {
+  CATEGORIES,
+  CATEGORY_LABEL,
+  OCCASIONS,
+  STYLES,
+  WEATHERS,
+  accessoryKey,
+  accessoryLabel,
+  isAccessoryKey,
+  slotOf,
+  type AccessoryKey,
+  type Category,
+  type Slot,
+} from "@/lib/labels";
+import { newId, type Garment, type OutfitState, type PieceKey, type SavedLook, type WardrobeStore } from "@/lib/store";
 import {
   accessorize,
   bestSwaps,
+  mainKey,
   summarize,
   uniformCostSearch,
   type OutfitType,
@@ -29,7 +43,6 @@ interface Props {
   onStyleMe: (outfit: Garment[]) => void;
 }
 
-const EXTRA_LABEL = { Bag: { one: "bag", plural: "bags" }, Extra: { one: "accessory", plural: "accessories" } } as const;
 const PREFERENCES = [
   { key: "occasion", label: "Occasion", values: OCCASIONS },
   { key: "style", label: "Preferred style", values: STYLES },
@@ -53,38 +66,71 @@ interface Run {
   result: SearchResult;
   /** How many times Regenerate was pressed for these looks. */
   round: number;
-  /** Each look's fitting bags and accessories, the chosen one first. */
-  extras: Record<ExtraSlot, string[][]>;
+  /** The outfits (main garments) shown before these, which the search avoided. */
+  shown: string[];
+  /** For the bag and each accessory type: each look's fitting pieces, the chosen one first. */
+  extras: Partial<Record<SideKey, string[][]>>;
   /** What the result was based on, to tell when it is out of date. */
   signature: string;
 }
 
 type PerSlot<T> = Partial<Record<Slot, T>>;
-type ExtraSlot = "Bag" | "Extra";
-const EXTRAS: ExtraSlot[] = ["Bag", "Extra"];
+/** The places beside the outfit: the bag, and one per accessory type the user added. */
+type SideKey = "Bag" | AccessoryKey;
 /** "none": the slot is off. "auto": on, with a piece that fits each look. Otherwise the id of the piece the user swiped to. */
 type ExtraMode = "auto" | "none" | (string & {});
-const isPinned = (mode: ExtraMode) => mode !== "auto" && mode !== "none";
+/** The bag's mode, and each added accessory type's ("auto" or the chosen piece); a type not listed is not added. */
+type SideModes = { Bag: ExtraMode } & Partial<Record<AccessoryKey, ExtraMode>>;
+const isPinned = (mode: ExtraMode | undefined) => !!mode && mode !== "auto" && mode !== "none";
 
-/**
- * Off until the user adds the slot. Earlier saves only recorded a shown bag or accessory as
- * "shown" and "picked", which the app also set by itself, so such a piece comes back as Auto
- * rather than as the user's own choice.
- */
-function initialModes(initial: OutfitState | null): Record<ExtraSlot, ExtraMode> {
-  const mode = (slot: ExtraSlot): ExtraMode => initial?.extras?.[slot] ?? (initial?.shown?.[slot] ? "auto" : "none");
-  return { Bag: mode("Bag"), Extra: mode("Extra") };
+/** The place a garment fills in an outfit: its slot, or for an accessory, its type's own place. */
+const keyOf = (g: Garment): PieceKey => (slotOf(g) === "Extra" ? accessoryKey(g) : slotOf(g));
+const inKey = (garments: Garment[], key: PieceKey) => garments.filter((g) => keyOf(g) === key);
+/** The accessory types the user owns, in wardrobe order. */
+const accessoryKeys = (garments: Garment[]) => [...new Set(garments.filter((g) => slotOf(g) === "Extra").map(accessoryKey))];
+
+/** Outfits saved before accessory types had their own places hold one "Extra": it moves to its type's place. */
+function piecesOf(pieces: SavedLook["pieces"], garments: Garment[]): SavedLook["pieces"] {
+  const { Extra: legacy, ...rest } = pieces;
+  const g = legacy ? garments.find((x) => x.id === legacy) : undefined;
+  return g && slotOf(g) === "Extra" ? { [accessoryKey(g)]: g.id, ...rest } : rest;
 }
 
-/** The search, then a bag and an accessory chosen for each look it found. */
-function search(garments: Garment[], options: SearchOptions, round: number): Omit<Run, "signature"> {
-  // Regenerate (a higher round) brings the next different outfits, not just other accessories.
-  const result = uniformCostSearch(toSearch(garments), options, 3, round);
+/**
+ * Off until the user adds the slot. Earlier saves only recorded a shown bag as "shown", which the
+ * app also set by itself, so such a bag comes back as Auto rather than as the user's own choice.
+ * A single chosen accessory from before becomes its type's place.
+ */
+function initialModes(initial: OutfitState | null, garments: Garment[]): SideModes {
+  const saved = initial?.extras ?? {};
+  const modes: SideModes = { Bag: saved.Bag ?? (initial?.shown?.Bag ? "auto" : "none") };
+  for (const [key, mode] of Object.entries(saved)) if (isAccessoryKey(key) && mode) modes[key] = mode;
+  const legacy = garments.find((g) => g.id === saved.Extra && slotOf(g) === "Extra");
+  if (legacy) modes[accessoryKey(legacy)] ??= legacy.id;
+  return modes;
+}
+
+/** The search, then for the bag and each accessory type the pieces that fit each look it found. */
+function search(garments: Garment[], options: SearchOptions, round: number, shown: string[]): Omit<Run, "signature"> {
+  // Regenerate brings outfits not shown yet, not just other accessories.
+  const result = uniformCostSearch(toSearch(garments), options, 3, shown);
   const looks = result.ok ? result.looks : [];
-  const extras = Object.fromEntries(
-    EXTRAS.map((slot) => [slot, accessorize(looks, toSearch(garments.filter((g) => slotOf(g) === slot)), options, round)]),
-  ) as Run["extras"];
-  return { options, result, round, extras };
+  const keys: SideKey[] = ["Bag", ...accessoryKeys(garments)];
+  const extras = Object.fromEntries(keys.map((key) => [key, accessorize(looks, toSearch(inKey(garments, key)), options, round)]));
+  return { options, result, round, shown, extras };
+}
+
+/**
+ * The outfits shown so far in this run of Regenerate, for the next one to avoid. Once a press
+ * found nothing new (all shown), the count starts again from those looks. Kept short, since it is
+ * saved with the outfit being built.
+ */
+function shownSoFar(run: Run): string[] {
+  if (!run.result.ok) return [];
+  const keys = run.result.looks.map((l) => mainKey(l.outfit, run.options.fixed));
+  const allShownBefore = keys.every((k) => run.shown.includes(k));
+  const list = allShownBefore ? keys : [...run.shown.filter((k) => !keys.includes(k)), ...keys];
+  return list.slice(-30);
 }
 
 export interface OutfitsHandle {
@@ -111,8 +157,8 @@ function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOp
 /** Runs the suggestion again that was being browsed when the outfit was saved. */
 function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   if (!initial?.suggestion) return null;
-  const { options, index, round = 0 } = initial.suggestion;
-  const run: Run = { ...search(garments, options, round), signature: signatureOf(options, garments, options.fixed) };
+  const { options, index, round = 0, shown = [] } = initial.suggestion;
+  const run: Run = { ...search(garments, options, round, shown), signature: signatureOf(options, garments, options.fixed) };
   if (!run.result.ok || !run.result.looks[index]) return null;
   return { run, index, best: bestFor(run.result.looks[index].outfit, garments, options) };
 }
@@ -123,7 +169,9 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const [outfitType, setOutfitType] = useState<OutfitType>(initial?.outfitType ?? "separates");
   const [shown, setShown] = useState<PerSlot<boolean>>(initial?.shown ?? {});
   const [picked, setPicked] = useState<PerSlot<string>>(initial?.picked ?? {});
-  const [extraMode, setExtraMode] = useState<Record<ExtraSlot, ExtraMode>>(() => initialModes(initial));
+  const [sideModes, setSideModes] = useState<SideModes>(() => initialModes(initial, garments));
+  // Choosing which accessory type to add, after + Accessory.
+  const [addingAccessory, setAddingAccessory] = useState(false);
   const [best, setBest] = useState<PerSlot<string[]>>(restored?.best ?? {});
   const [run, setRun] = useState<Run | null>(restored?.run ?? null);
   const [lookIndex, setLookIndex] = useState(restored?.index ?? 0);
@@ -139,8 +187,8 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     outfitType,
     shown,
     picked,
-    extras: extraMode,
-    suggestion: run?.result.ok ? { options: run.options, index: lookIndex, round: run.round } : null,
+    extras: sideModes,
+    suggestion: run?.result.ok ? { options: run.options, index: lookIndex, round: run.round, shown: run.shown } : null,
     build,
   } satisfies OutfitState);
   const stored = useRef(progress);
@@ -163,34 +211,42 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     };
   }, [progress, store]);
 
-  const inSlot = (slot: Slot) => garments.filter((g) => slotOf(g) === slot);
+  const inSlot = (key: PieceKey) => inKey(garments, key);
 
   // Build around an item: that piece is in every look until the user replaces or clears it.
   const around = build.mode === "around";
   const anchor = around ? garments.find((g) => g.id === build.anchor) : undefined;
   const anchorSlot = anchor && slotOf(anchor);
-  const isExtra = (slot: Slot | undefined): slot is ExtraSlot => slot === "Bag" || slot === "Extra";
+  const anchorKey = anchor && keyOf(anchor);
+  const isSide = (key: PieceKey | undefined): key is SideKey => key === "Bag" || (!!key && isAccessoryKey(key));
   // A fixed top or bottom needs separates, a fixed one-piece needs a one-piece, a fixed coat needs the coat.
   const typeFor = (slot: Slot | undefined): OutfitType | null =>
     slot === "One-piece" ? "one-piece" : slot === "Top" || slot === "Bottom" ? "separates" : null;
   const type = typeFor(anchorSlot) ?? outfitType;
   const coatOn = !!shown.Outerwear || anchorSlot === "Outerwear";
-  const fixedId = anchor && !isExtra(anchorSlot) ? anchor.id : undefined;
-  const modes: Record<ExtraSlot, ExtraMode> = isExtra(anchorSlot) ? { ...extraMode, [anchorSlot]: anchor!.id } : extraMode;
+  const fixedId = anchor && !isSide(anchorKey) ? anchor.id : undefined;
+  const modes: SideModes = isSide(anchorKey) ? { ...sideModes, [anchorKey]: anchor!.id } : sideModes;
 
-  const corePiece = (slot: Slot) => {
-    if (slot === anchorSlot) return anchor;
+  const corePiece = (slot: PieceKey) => {
+    if (slot === anchorKey) return anchor;
     const items = inSlot(slot);
-    return items.find((g) => g.id === picked[slot]) ?? items[0];
+    return items.find((g) => g.id === picked[slot as Slot]) ?? items[0];
   };
   const rows: Slot[] = [...(type === "one-piece" ? (["One-piece"] as const) : (["Top", "Bottom"] as const)), "Shoes"];
   const coat = coatOn ? (["Outerwear"] as const) : [];
   const core = [...rows, ...coat].map(corePiece).filter((g): g is Garment => !!g);
 
+  // The accessory types added, in the order added. A type no longer in the wardrobe drops out.
+  const owned = accessoryKeys(garments);
+  const added = (Object.keys(modes) as SideKey[]).filter((k): k is AccessoryKey => isAccessoryKey(k) && owned.includes(k));
+  const sideKeys: SideKey[] = [...added, "Bag"];
   // A chosen bag or accessory stays in every look; one deleted from the wardrobe falls back to Auto.
-  const pinnedIn = (slot: ExtraSlot) => (isPinned(modes[slot]) ? inSlot(slot).find((g) => g.id === modes[slot]) : undefined);
-  const pinned = EXTRAS.flatMap((slot) => pinnedIn(slot) ?? []);
-  const modeOf = (slot: ExtraSlot): ExtraMode => (isPinned(modes[slot]) && !pinnedIn(slot) ? "auto" : modes[slot]);
+  const pinnedIn = (key: SideKey) => (isPinned(modes[key]) ? inSlot(key).find((g) => g.id === modes[key]) : undefined);
+  const pinned = sideKeys.flatMap((key) => pinnedIn(key) ?? []);
+  const modeOf = (key: SideKey): ExtraMode => {
+    const mode = modes[key] ?? "none";
+    return isPinned(mode) && !pinnedIn(key) ? "auto" : mode;
+  };
 
   const signature = signatureOf(prefs, garments, fixedId);
   const looks = run?.result.ok ? run.result.looks : [];
@@ -199,24 +255,25 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const customized = !!look && (coreIds.length !== look.outfit.length || look.outfit.some((g) => !coreIds.includes(g.id)));
 
   /** The pieces that fit what is on the canvas, best first: the suggested look's own list, or one worked out for this outfit. */
-  function fitting(slot: ExtraSlot): string[] {
-    if (look && run && !customized && run.signature === signature) return run.extras[slot][lookIndex] ?? [];
+  function fitting(key: SideKey): string[] {
+    const listed = run?.extras[key]?.[lookIndex];
+    if (look && run && listed && !customized && run.signature === signature) return listed;
     if (!core.length) return [];
     const options = { ...prefs, accessories: toSearch(pinned) };
-    return accessorize([{ outfit: toSearch(core), breakdown: [], totalCost: 0 }], toSearch(inSlot(slot)), options)[0];
+    return accessorize([{ outfit: toSearch(core), breakdown: [], totalCost: 0 }], toSearch(inSlot(key)), options)[0];
   }
-  const extraPiece = (slot: ExtraSlot): Garment | undefined => {
-    const mode = modeOf(slot);
+  const extraPiece = (key: SideKey): Garment | undefined => {
+    const mode = modeOf(key);
     if (mode === "none") return undefined;
-    if (mode !== "auto") return pinnedIn(slot);
-    const [id] = fitting(slot);
-    return inSlot(slot).find((g) => g.id === id);
+    if (mode !== "auto") return pinnedIn(key);
+    const [id] = fitting(key);
+    return inSlot(key).find((g) => g.id === id);
   };
-  const pieceIn = (slot: Slot) => (slot === "Bag" || slot === "Extra" ? extraPiece(slot) : corePiece(slot));
+  const pieceIn = (key: PieceKey) => (isSide(key) ? extraPiece(key) : corePiece(key));
   // Auto with nothing that fits leaves an empty place, so the user can choose or add a piece.
   // (Only once there is an outfit to go with.)
-  const side = (["Extra", "Bag"] as const).filter((s) => modeOf(s) !== "none" && (pieceIn(s) || rows.every((r) => corePiece(r))));
-  const worn: Slot[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
+  const side = sideKeys.filter((k) => modeOf(k) !== "none" && (pieceIn(k) || rows.every((r) => corePiece(r))));
+  const worn: PieceKey[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
   const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
 
   function showLook(next: Run, i: number) {
@@ -239,28 +296,36 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   function suggest() {
     // The search ranks the clothes around any bag or accessory the user chose, and keeps the fixed piece.
     const options: SearchOptions = { ...prefs, outfitType: type, outerwear: coatOn, accessories: toSearch(pinned), fixed: fixedId };
-    const next: Run = { ...search(garments, options, regenerate ? run!.round + 1 : 0), signature };
+    const next: Run = regenerate ? { ...search(garments, options, run!.round + 1, shownSoFar(run!)), signature } : { ...search(garments, options, 0, []), signature };
     setRun(next);
     showLook(next, 0);
   }
 
   async function saveLook() {
     // Exactly what is on screen, including swaps and the optional pieces that are shown.
-    const chosen = Object.fromEntries(worn.map((s) => [s, pieceIn(s)!.id])) as SavedLook["pieces"];
     setSaveError(null);
     try {
-      await onSaveLook(newLook(type, chosen));
+      await onSaveLook(newLook(type, shownPieces));
     } catch {
       setSaveError("This outfit couldn't be saved. Check your connection and try again.");
     }
   }
 
   useImperativeHandle(ref, () => ({
-    open({ outfitType: type, pieces: chosen }: SavedLook) {
+    open({ outfitType: type, pieces }: SavedLook) {
+      // Every saved piece comes back: the clothes, the bag and each accessory, as the user's own choices.
+      const chosen = piecesOf(pieces, garments);
+      const clothes: PerSlot<string> = {};
+      const nextModes: SideModes = { Bag: chosen.Bag ?? "none" };
+      for (const [key, id] of Object.entries(chosen) as [PieceKey, string][]) {
+        if (isAccessoryKey(key)) nextModes[key] = id;
+        else if (key !== "Bag") clothes[key] = id;
+      }
       setOutfitType(type);
-      setPicked((p) => ({ ...p, ...chosen }));
+      setPicked((p) => ({ ...p, ...clothes }));
       setShown({ Outerwear: !!chosen.Outerwear });
-      setExtraMode({ Bag: chosen.Bag ?? "none", Extra: chosen.Extra ?? "none" });
+      setSideModes(nextModes);
+      setAddingAccessory(false);
       // A saved outfit is shown as it was saved, not around the fixed item.
       setBuild((b) => ({ ...b, mode: "full" }));
       setBest({});
@@ -268,41 +333,52 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     },
   }));
 
-  const sameOutfit = (l: SavedLook) =>
-    l.outfitType === type && worn.length === Object.keys(l.pieces).length && worn.every((s) => l.pieces[s] === pieceIn(s)?.id);
+  const shownPieces = Object.fromEntries(worn.map((k) => [k, pieceIn(k)!.id])) as SavedLook["pieces"];
+  const sameOutfit = (l: SavedLook) => {
+    const saved = piecesOf(l.pieces, garments);
+    return l.outfitType === type && worn.length === Object.keys(saved).length && worn.every((k) => saved[k] === shownPieces[k]);
+  };
   const isSaved = savedLooks.some(sameOutfit);
 
   /**
    * A row's pieces, in swipe order: the best matches around the shown piece first, then the rest
    * of that slot, so every piece can be reached by swiping.
    */
-  function itemsFor(slot: Slot): Garment[] {
-    if (slot === anchorSlot) return [anchor!];
-    const items = inSlot(slot);
-    const ids = slot === "Bag" || slot === "Extra" ? fitting(slot) : (best[slot] ?? []);
+  function itemsFor(key: PieceKey): Garment[] {
+    if (key === anchorKey) return [anchor!];
+    const items = inSlot(key);
+    const ids = isSide(key) ? fitting(key) : (best[key as Slot] ?? []);
     const first = ids.map((id) => items.find((g) => g.id === id)).filter((g): g is Garment => !!g);
     return [...first, ...items.filter((g) => !ids.includes(g.id))];
   }
 
   /** Swiping or choosing a piece. A bag or accessory chosen this way is kept for every look. */
-  function select(slot: Slot, id: string) {
-    if (slot === anchorSlot) return;
-    if (slot === "Bag" || slot === "Extra") setExtraMode((m) => ({ ...m, [slot]: id }));
-    else setPicked((p) => ({ ...p, [slot]: id }));
+  function select(key: PieceKey, id: string) {
+    if (key === anchorKey) return;
+    if (isSide(key)) setSideModes((m) => ({ ...m, [key]: id }));
+    else setPicked((p) => ({ ...p, [key]: id }));
   }
 
-  function row(slot: Slot, compact = false) {
-    const items = inSlot(slot);
-    const current = pieceIn(slot);
-    const extra = slot === "Bag" || slot === "Extra";
-    if (extra && !current) {
+  /** The name of a place beside the outfit: "bag", or the accessory type, such as "Scarf / Hijab". */
+  const sideLabel = (key: SideKey) => {
+    if (key === "Bag") return { one: "bag", plural: "bags", all: "All bags" };
+    const name = accessoryLabel(key);
+    return { one: name.toLowerCase(), plural: name.toLowerCase(), all: `All ${name}` };
+  };
+
+  function row(key: PieceKey, compact = false) {
+    const items = inSlot(key);
+    const current = pieceIn(key);
+    const slot: Slot = isAccessoryKey(key) ? "Extra" : (key as Slot);
+    const label = isSide(key) ? sideLabel(key) : undefined;
+    if (label && !current) {
       // Auto found nothing that fits this look: an empty place to choose or add a piece.
-      const { one, plural } = EXTRA_LABEL[slot];
+      const { one, plural } = label;
       return (
-        <div key={slot} className="extra-empty" data-slot={slot}>
+        <div key={key} className="extra-empty" data-slot={key}>
           <p>{items.length ? `No ${one} fits this look.` : `No ${plural} yet.`}</p>
           {items.length > 0 && (
-            <button type="button" className="link-btn" onClick={() => select(slot, items[0].id)}>
+            <button type="button" className="link-btn" onClick={() => select(key, items[0].id)}>
               Choose one
             </button>
           )}
@@ -314,14 +390,16 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     }
     return (
       <SwipeRow
-        key={slot}
+        key={key}
         slot={slot}
+        slotKey={key}
+        label={label}
         compact={compact}
-        items={itemsFor(slot)}
+        items={itemsFor(key)}
         selectedId={current?.id}
-        onSelect={(id) => select(slot, id)}
+        onSelect={(id) => select(key, id)}
         onAdd={onAdd}
-        fixed={slot === anchorSlot}
+        fixed={key === anchorKey}
       />
     );
   }
@@ -331,7 +409,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     const slot = slotOf(g);
     setBuild({ mode: "around", anchor: g.id });
     setChoosing(false);
-    if (!isExtra(slot)) setPicked((p) => ({ ...p, [slot]: g.id }));
+    if (!isSide(keyOf(g))) setPicked((p) => ({ ...p, [slot]: g.id }));
     const needs = typeFor(slot);
     if (needs) setOutfitType(needs);
     if (slot === "Outerwear") setShown((s) => ({ ...s, Outerwear: true }));
@@ -514,25 +592,90 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           >
             {coatOn ? "Outerwear ×" : "+ Outerwear"}
           </button>
-          {EXTRAS.map((slot) => {
-            const label = slot === "Bag" ? "Bag" : "Accessory";
-            const on = modeOf(slot) !== "none";
+          {(() => {
+            const on = modeOf("Bag") !== "none";
             return (
               <button
-                key={slot}
                 type="button"
                 className={`chip ${on ? "on" : ""}`}
                 aria-pressed={on}
-                aria-label={on ? `Remove ${label.toLowerCase()}` : undefined}
-                disabled={slot === anchorSlot}
-                // Added: a piece that fits the look. Removed: off until tapped again.
-                onClick={() => setExtraMode((m) => ({ ...m, [slot]: on ? "none" : "auto" }))}
+                aria-label={on ? "Remove bag" : undefined}
+                disabled={anchorKey === "Bag"}
+                // Added: a bag that fits the look. Removed: off until tapped again.
+                onClick={() => setSideModes((m) => ({ ...m, Bag: on ? "none" : "auto" }))}
               >
-                {on ? `${label} ×` : `+ ${label}`}
+                {on ? "Bag ×" : "+ Bag"}
               </button>
             );
-          })}
+          })()}
+          {added.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="chip on"
+              aria-pressed
+              aria-label={`Remove ${accessoryLabel(key)}`}
+              // The fixed piece is replaced or cleared above, not here.
+              disabled={key === anchorKey}
+              onClick={() =>
+                setSideModes((m) => {
+                  const next = { ...m };
+                  delete next[key];
+                  return next;
+                })
+              }
+            >
+              {accessoryLabel(key)} ×
+            </button>
+          ))}
+          {(owned.length === 0 || added.length < owned.length) && (
+            <button
+              type="button"
+              className={`chip ${addingAccessory ? "on" : ""}`}
+              aria-expanded={addingAccessory}
+              onClick={() => {
+                const left = owned.filter((k) => !added.includes(k));
+                // One type left: add it straight away. Otherwise choose which.
+                if (left.length === 1) setSideModes((m) => ({ ...m, [left[0]]: "auto" }));
+                else setAddingAccessory((x) => !x);
+              }}
+            >
+              + Accessory
+            </button>
+          )}
         </div>
+        {addingAccessory && (
+          <div className="accessory-types" role="group" aria-label="Add an accessory">
+            {owned.length ? (
+              <>
+                <span>Add a</span>
+                {owned
+                  .filter((k) => !added.includes(k))
+                  .map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        // Added with a piece that fits the look; swipe its row to choose another.
+                        setSideModes((m) => ({ ...m, [key]: "auto" }));
+                        setAddingAccessory(false);
+                      }}
+                    >
+                      {accessoryLabel(key)}
+                    </button>
+                  ))}
+              </>
+            ) : (
+              <>
+                <span>No accessories yet.</span>
+                <button type="button" className="btn btn-ghost btn-small" onClick={onAdd}>
+                  + Add item
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {pieces.length > 0 && (
           <div className="canvas-save">
             <button type="button" className="btn btn-primary" onClick={saveLook} disabled={isSaved}>

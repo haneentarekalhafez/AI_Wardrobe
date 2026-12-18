@@ -34,12 +34,18 @@ export interface Garment {
   paths?: { original: string; display?: string; cutout?: string };
 }
 
+/**
+ * A place in a saved outfit: a clothing slot, the bag, or one accessory type ("Extra:Scarf",
+ * "Extra:Belt"), so a look can hold several accessories. Outfits saved before that have one "Extra".
+ */
+export type PieceKey = Slot | `Extra:${string}`;
+
 export interface SavedLook {
   id: string;
   /** Chosen by the user. Older saved outfits have none. */
   name?: string;
   outfitType: OutfitType;
-  pieces: Partial<Record<Slot, string>>;
+  pieces: Partial<Record<PieceKey, string>>;
   createdAt: number;
 }
 
@@ -63,11 +69,17 @@ export interface OutfitState {
   outfitType: OutfitType;
   shown: Partial<Record<Slot, boolean>>;
   picked: Partial<Record<Slot, string>>;
-  /** Bag and accessory: "auto", "none", or the id of the piece the user chose. */
-  extras?: Partial<Record<"Bag" | "Extra", string>>;
+  /**
+   * "Bag": "auto", "none", or the id of the bag the user chose. "Extra:<type>": one entry per
+   * accessory type added, "auto" or the id of the piece chosen. (Earlier: one "Extra" entry.)
+   */
+  extras?: Partial<Record<PieceKey, string>>;
   /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
-  /** `round` counts Regenerate presses, which change the bag and accessory. */
-  suggestion: { options: SearchOptions; index: number; round?: number } | null;
+  /**
+   * `round` counts Regenerate presses, which change the bag and accessory; `shown` lists the
+   * outfits (main garments) shown before this suggestion, which it avoided.
+   */
+  suggestion: { options: SearchOptions; index: number; round?: number; shown?: string[] } | null;
   /** Full outfit, or looks built around one item the user fixed. Missing means Full outfit. */
   build?: { mode: "full" | "around"; anchor: string | null };
 }
