@@ -67,8 +67,6 @@ export interface SearchOptions extends Preferences {
   accessories?: SearchGarment[];
   /** Build around an item: the id of a clothing piece every look must include. */
   fixed?: string;
-  /** The id of the coat the user chose by hand: the only candidate for outerwear. */
-  coat?: string;
 }
 
 /** What a step is scored against: the preferences, and any accessory the user chose. */
@@ -237,9 +235,8 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
 
   // A fixed piece is the only candidate for its place, so the search fills the others around it.
   const fixed = garments.find((g) => g.id === options.fixed);
-  const coat = garments.find((g) => g.id === options.coat && g.category === "Outerwear");
   const byCategory = new Map<Category, SearchGarment[]>(
-    order.map((c) => [c, c === fixed?.category ? [fixed] : c === coat?.category ? [coat] : garments.filter((g) => g.category === c).sort(byId)]),
+    order.map((c) => [c, c === fixed?.category ? [fixed] : garments.filter((g) => g.category === c).sort(byId)]),
   );
 
   let seq = 0;
@@ -316,19 +313,17 @@ export function describe(outfit: SearchGarment[], p: Scoring): Look {
   return { outfit, breakdown, totalCost: breakdown.reduce((sum, b) => sum + b.stepCost, 0) };
 }
 
-/** An optional place in the outfit: the coat, the bag, or one accessory type. */
+/** A place filled for each look after the search: the shoes, the coat, the bag, or one accessory type. */
 export interface Place {
   key: string;
   candidates: SearchGarment[];
-  /** The piece the user chose for it. The other places are ranked around it. */
+  /** The piece the user fixed or chose for it. The other places are ranked around it. */
   pinned?: SearchGarment;
-  /** Hats and jewelry: pieces nearly as good as the best one take turns too, not only equal ones. */
-  vary?: boolean;
-  /** With `vary`: the piece each look had before Regenerate, which now goes after its alternatives. */
+  /** The piece each look had before Regenerate, which now goes after its alternatives. */
   last?: (string | undefined)[];
 }
 
-/** How much more than the best a hat or piece of jewelry may cost and still take turns with it: one color or style mismatch. */
+/** How much more than the best a piece may cost and still take turns with it: one color clash. */
 export const SIMILAR = 1;
 
 /**
@@ -342,7 +337,7 @@ function rankPlace(outfit: SearchGarment[], candidates: SearchGarment[], p: Scor
     .sort(byId)
     .map((g) => {
       const b = stepCost(outfit, g, p);
-      return { g, cost: b.stepCost, occasionCost: b.occasionCost, weatherCost: b.weatherCost, unknown: unknown(g), wrongWeather: g.category === "Accessory" && b.weatherCost >= 1 };
+      return { g, cost: b.stepCost, b, unknown: unknown(g), wrongWeather: g.category === "Accessory" && b.weatherCost >= 1 };
     })
     // A winter hat in hot weather goes last, and is never worn automatically.
     .sort((a, b) => Number(a.wrongWeather) - Number(b.wrongWeather) || a.cost - b.cost || a.unknown - b.unknown);
@@ -353,67 +348,58 @@ export const rankOptional = (outfit: SearchGarment[], candidates: SearchGarment[
   rankPlace(outfit, candidates, p).map((x) => x.g.id);
 
 /**
- * Fills the optional places of each look, after the search has ranked the looks. Each place is
- * ranked against that whole look: its clothes, its coat, the pieces the user chose, and the
- * pieces already picked for it. The best one is worn, even if it is a weak match; only a hat or
- * scarf for the opposite weather leaves its place empty.
+ * Fills the places around the main garments of each look, after the search has ranked the looks.
+ * The search always ends a look with its cheapest shoes and coat, which are the same ones for most
+ * looks when several fit equally well. So each place is ranked again here, with the same step cost,
+ * against that whole look: its clothes, the pieces already picked for it and any fixed piece.
  *
- * Among equally good pieces, a look prefers one no earlier look got, and `round` (Regenerate)
- * moves on to the next of them. A worse fit is never chosen for variety, so a piece that is
- * really the best for two looks appears in both. Places with `vary` (hats and jewelry) also take
- * turns with similarly good pieces: as right for the occasion and the weather, and at most one
- * color or style mismatch (SIMILAR) behind the best. `keep` holds the pieces worn now, which stay
- * while they are still equally good (after the user swaps another piece).
+ * Equally good pieces take turns: a look prefers one no earlier look got, and after Regenerate one
+ * that was not worn last time (`last`). When only one piece is the best, the similar ones take turns
+ * with it: as right for the occasion, style and weather, and at most one color clash behind
+ * (SIMILAR). Otherwise the best one repeats. A weak match is worn when there is nothing better; only
+ * a hat or scarf for the opposite weather leaves its place empty.
  *
  * Returns, for each look and place, the ids that may be worn automatically, the chosen one first.
- * A place's own pinned piece does not change its list, so swiping a row never reorders it.
  */
-export function fillPlaces(
-  looks: SearchGarment[][],
-  places: Place[],
-  prefs: Preferences,
-  round = 0,
-  keep: Record<string, string | undefined> = {},
-): Record<string, string[]>[] {
+export function fillPlaces(looks: SearchGarment[][], places: Place[], prefs: Preferences): Record<string, string[]>[] {
   const used = new Map<string, number>();
-  const coatsFor = new Map<string, Set<string>>();
+  const takenFor = new Map<string, Set<string>>();
   return looks.map((clothes, at) => {
     const lists: Record<string, string[]> = {};
     let outfit = clothes;
     const chosen: SearchGarment[] = [];
-    for (const { key, candidates, pinned, vary, last } of places) {
-      const isCoat = candidates[0]?.category === "Outerwear";
-      const others = places.flatMap((x) => (x.key !== key && x.pinned && x.pinned.category !== "Outerwear" ? [x.pinned] : []));
+    for (const { key, candidates, pinned, last = [] } of places) {
+      const isClothing = !!candidates[0] && candidates[0].category !== "Accessory";
+      const others = places.flatMap((x) => (x.key !== key && x.pinned?.category === "Accessory" ? [x.pinned] : []));
       let ranked = rankPlace(outfit, candidates, { ...prefs, accessories: [...others, ...chosen] }).filter((x) => !x.wrongWeather);
-      // Looks with exactly the same clothes differ only in their coat, so each gets another one.
-      const same = clothes.map((g) => g.id).join("+");
-      const taken = coatsFor.get(same) ?? new Set<string>();
-      if (isCoat) ranked = [...ranked.filter((x) => !taken.has(x.g.id)), ...ranked.filter((x) => taken.has(x.g.id))];
+      // Looks that are the same so far can only differ in their shoes or coat, so each gets another.
+      const same = [key, ...outfit.map((g) => g.id)].join("+");
+      const taken = takenFor.get(same) ?? new Set<string>();
+      if (isClothing) ranked = [...ranked.filter((x) => !taken.has(x.g.id)), ...ranked.filter((x) => taken.has(x.g.id))];
 
       const [best] = ranked;
-      const similar = (x: (typeof ranked)[number]) =>
-        vary
-          ? x.occasionCost === best.occasionCost && x.weatherCost === best.weatherCost && x.cost <= best.cost + SIMILAR
-          : x.cost === best.cost && x.unknown === best.unknown && taken.has(x.g.id) === taken.has(best.g.id);
-      const equal = ranked.filter(similar).map((x) => x.g);
-      const before = vary ? last?.[at] : undefined;
-      const order = equal
-        // With `vary` the better match stays first, and `last` moves Regenerate on instead.
-        .map((g, k) => (vary ? g : equal[(k + round) % equal.length]))
-        .sort(
-          (a, b) =>
-            Number(b.id === keep[key]) - Number(a.id === keep[key]) ||
-            (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) ||
-            Number(a.id === before) - Number(b.id === before),
-        );
-      lists[key] = [...order, ...ranked.map((x) => x.g).filter((g) => !equal.includes(g))].map((g) => g.id);
+      const peers = ranked.filter(
+        (x) =>
+          x.b.occasionCost === best.b.occasionCost &&
+          x.b.styleCost === best.b.styleCost &&
+          x.b.weatherCost === best.b.weatherCost &&
+          x.cost <= best.cost + SIMILAR &&
+          taken.has(x.g.id) === taken.has(best.g.id),
+      );
+      const equal = peers.filter((x) => x.cost === best.cost);
+      // After Regenerate: pieces not worn last time, then those of later looks (which get others), then this look's own.
+      const recency = (id: string) => (last[at] === id ? 3 : last.includes(id, at + 1) ? 1 : last.includes(id) ? 2 : 0);
+      const order = (equal.length > 1 ? equal : peers)
+        .map((x) => x.g)
+        .sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) || recency(a.id) - recency(b.id));
+      lists[key] = [...order, ...ranked.map((x) => x.g).filter((g) => !order.includes(g))].map((g) => g.id);
 
       const worn = pinned ?? order[0];
-      if (order[0]) used.set(order[0].id, (used.get(order[0].id) ?? 0) + 1);
       if (!worn) continue;
-      if (isCoat) {
+      used.set(worn.id, (used.get(worn.id) ?? 0) + 1);
+      if (isClothing) {
         outfit = [...outfit, worn];
-        coatsFor.set(same, taken.add(worn.id));
+        takenFor.set(same, taken.add(worn.id));
       } else if (!pinned) chosen.push(worn);
     }
     return lists;

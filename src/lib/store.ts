@@ -70,19 +70,23 @@ export interface OutfitState {
   shown: Partial<Record<Slot, boolean>>;
   picked: Partial<Record<Slot, string>>;
   /**
-   * "Bag": "auto", "none", or the id of the bag the user chose. "Extra:<type>": one entry per
-   * accessory type added, "auto" or the id of the piece chosen. (Earlier: one "Extra" entry.)
+   * The coat, the bag and each accessory type ("Extra:<type>"): "auto", "none" (off), or, before any
+   * look was suggested, the id of the piece chosen. (Earlier: one "Extra" entry.)
    */
   extras?: Partial<Record<PieceKey, string>>;
-  /** Bags and accessories that came with an opened saved outfit, not chosen by swiping: automatic again on the next suggestion. */
-  fromSaved?: Partial<Record<PieceKey, string>>;
-  /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
   /**
-   * `round` counts Regenerate presses, which change the bag and accessory; `shown` lists the
-   * outfits (main garments) shown before this suggestion, which it avoided; `last` the hat and
-   * jewelry each look had before it.
+   * The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. `shown`
+   * lists the outfits (main garments) shown before this suggestion, which it avoided; `last` the
+   * shoes, coat, bag and accessories each look had before it; `swaps` the pieces the user swapped,
+   * by look.
    */
-  suggestion: { options: SearchOptions; index: number; round?: number; shown?: string[]; last?: Record<string, string[]> } | null;
+  suggestion: {
+    options: SearchOptions;
+    index: number;
+    shown?: string[];
+    last?: Record<string, string[]>;
+    swaps?: Record<number, Partial<Record<PieceKey, string>>>;
+  } | null;
   /** Full outfit, or looks built around one item the user fixed. Missing means Full outfit. */
   build?: { mode: "full" | "around"; anchor: string | null };
 }

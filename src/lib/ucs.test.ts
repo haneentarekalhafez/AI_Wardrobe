@@ -24,8 +24,8 @@ function run(o: Partial<SearchOptions>, items = wardrobe) {
   return { ...r, ...r.looks[0] };
 }
 /** One optional place filled for each look. */
-const fillOne = (looks: { outfit: SearchGarment[] }[], candidates: SearchGarment[], o: SearchOptions, round = 0) =>
-  fillPlaces(looks.map((l) => l.outfit), [{ key: "x", candidates }], o, round).map((l) => l.x);
+const fillOne = (looks: { outfit: SearchGarment[] }[], candidates: SearchGarment[], o: SearchOptions) =>
+  fillPlaces(looks.map((l) => l.outfit), [{ key: "x", candidates }], o).map((l) => l.x);
 const ids = (r: { outfit: SearchGarment[] }) => r.outfit.map((x) => x.id);
 
 // Scoring rules written out independently of the implementation. Returns every outfit's cost.
@@ -218,7 +218,7 @@ test("Style Me carries the outfit's exact top, or its one-piece", () => {
   assert.equal(tryOnPick(run({ outfitType: "one-piece", outerwear: true }).outfit)?.id, "red-dress");
 });
 
-test("each look gets its own fitting bag, varied across looks and by round", () => {
+test("each look gets its own fitting bag, varied across looks and by Regenerate", () => {
   const items = [
     g("t1", "Top", "White", ["Casual"]),
     g("t2", "Top", "Black", ["Casual"]),
@@ -237,8 +237,8 @@ test("each look gets its own fitting bag, varied across looks and by round", () 
   // Two bags fit, so the first two looks get different ones and the third repeats one.
   assert.notEqual(first[0][0], first[1][0]);
   assert.ok(["bag-black", "bag-tan"].includes(first[2][0]));
-  // The next round moves every look on to another fitting bag.
-  const next = fillOne(r.looks, bags, o, 1);
+  // Regenerate moves every look on to another fitting bag.
+  const next = fillPlaces(r.looks.map((l) => l.outfit), [{ key: "x", candidates: bags, last: first.map((l) => l[0]) }], o).map((l) => l.x);
   next.forEach((l, i) => assert.notEqual(l[0], first[i][0]));
 });
 
@@ -277,22 +277,26 @@ test("the coat, bag and accessories are ranked against each whole look and aroun
   assert.deepEqual(fillPlaces([plain], places(coats[1]), opts())[0].Outerwear, fillPlaces([plain], places(), opts())[0].Outerwear);
 });
 
-test("equally good coats are spread over the looks and move on with Regenerate; a better one is not", () => {
-  const looks = ["White", "Black", "Gray"].map((c, i) => ({ outfit: [g(`t${i}`, "Top", c as Color, ["Casual"]), g("b", "Bottom", "Blue", ["Casual"])] }));
-  const coats = ["Black", "Beige", "Gray"].map((c, i) => g(`c${i}`, "Outerwear", c as Color, ["Casual"]));
-  const [a, b] = [0, 1].map((round) => fillOne(looks, coats, opts(), round).map((l) => l[0]));
-  assert.equal(new Set(a).size, 3);
-  a.forEach((id, i) => assert.notEqual(id, b[i]));
-  const warm = coats.map((x, i) => ({ ...x, weather: [i === 1 ? ("Cold" as const) : ("Hot" as const)] }));
-  assert.deepEqual(fillOne(looks, warm, opts({ weather: "Cold" })).map((l) => l[0]), ["c1", "c1", "c1"]);
-  // Looks with the same clothes get different coats.
-  assert.equal(new Set(fillOne([looks[0], looks[0]], warm, opts({ weather: "Cold" })).map((l) => l[0])).size, 2);
-});
-
-test("a coat chosen by hand is the only one the search uses", () => {
-  const items = [...wardrobe, g("red-coat", "Outerwear", "Red", ["Sporty"])];
-  const r = uniformCostSearch(items, opts({ occasion: "Work", outerwear: true, coat: "red-coat" }));
-  assert.ok(r.ok && r.looks.length === 3 && r.looks.every((l) => l.outfit.some((x) => x.id === "red-coat")));
+test("equally good pieces take turns over the looks and after Regenerate; a better one repeats", () => {
+  const looks = ["White", "Black", "Gray"].map((c, i) => [g(`t${i}`, "Top", c as Color, ["Casual"]), g("b", "Bottom", "Blue", ["Casual"])]);
+  for (const category of ["Outerwear", "Shoes", "Accessory"] as const) {
+    const items = ["Black", "Beige", "Gray", "White"].map((c, i) => g(`c${i}`, category, c as Color, ["Casual"]));
+    const wear = (candidates: SearchGarment[], o = opts(), last?: string[]) => fillPlaces(looks, [{ key: "x", candidates, last }], o).map((l) => l.x[0]);
+    for (const n of [2, 3, 4]) {
+      const a = wear(items.slice(0, n));
+      const b = wear(items.slice(0, n), opts(), a);
+      assert.equal(new Set(a).size, Math.min(n, 3));
+      a.forEach((id, i) => assert.notEqual(id, b[i]));
+      if (n === 4) assert.equal(b[0], "c3"); // one not worn yet comes first
+    }
+    const warm = items.map((x, i) => ({ ...x, weather: [i === 1 ? ("Cold" as const) : ("Hot" as const)] }));
+    assert.deepEqual(wear(warm, opts({ weather: "Cold" })), ["c1", "c1", "c1"]);
+    const elegant = items.map((x, i) => (i === 2 ? { ...x, styles: ["Elegant" as const] } : x));
+    assert.deepEqual(wear(elegant, opts({ style: "Elegant" })), ["c2", "c2", "c2"]);
+  }
+  // Looks with the same clothes get different shoes or coats, even when one fits better.
+  const pair = [g("s0", "Shoes", "Red", ["Sporty"]), g("s1", "Shoes", "Black", ["Casual"])];
+  assert.deepEqual(fillPlaces([looks[0], looks[0]], [{ key: "Shoes", candidates: pair }], opts({ occasion: "Everyday" })).map((l) => l.Shoes[0]), ["s1", "s0"]);
 });
 
 test("a chosen accessory stays out of the search but the looks are ranked around it", () => {
@@ -445,11 +449,11 @@ test("rankOptional lists every candidate, fitting ones first", () => {
   assert.deepEqual(fillOne([{ outfit }], cands, o)[0], ids);
 });
 
-test("similar hats and jewelry take turns over looks and Regenerate; unsuitable ones do not", () => {
+test("similar pieces take turns when only one is the best; unsuitable ones do not", () => {
   const looks = ["White", "Black", "Gray"].map((c, i) => [g(`t${i}`, "Top", c as Color, ["Casual"]), g("b", "Bottom", "Blue", ["Casual"])]);
   const hat = (id: string, color: Color, styles: Style[], weather?: SearchGarment["weather"]) => ({ ...g(id, "Accessory", color, styles), type: "Hat" as const, weather });
   const prefs = opts({ occasion: "Everyday", weather: "Hot" });
-  const turn = (candidates: SearchGarment[], last?: string[]) => fillPlaces(looks, [{ key: "x", candidates, vary: true, last }], prefs).map((l) => l.x[0]);
+  const turn = (candidates: SearchGarment[], last?: string[]) => fillPlaces(looks, [{ key: "x", candidates, last }], prefs).map((l) => l.x[0]);
   // The sun hat is the better match (tagged, neutral); the brown cap has one clash with the jeans.
   const hats = [hat("sun", "Beige", ["Casual"], ["Hot"]), hat("cap", "Brown", ["Casual"]), hat("beanie", "Black", ["Casual"], ["Cold"]), hat("gala", "Black", ["Elegant"])];
   const first = turn(hats);

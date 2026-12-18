@@ -1051,21 +1051,21 @@ main h2 {
   opacity: 0;
   pointer-events: none;
 }
+/* A hand beside the piece that was touched, showing the swipe once. It never takes the gesture. */
 .swipe-hint {
   position: absolute;
   z-index: 3;
-  bottom: 0.4rem;
-  left: 50%;
-  translate: -50% 0;
-  width: max-content;
-  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 8.4rem;
   border-radius: 12px;
-  background: rgb(21 20 15 / 85%);
+  background: var(--ink);
   color: #fff;
-  padding: 0.3rem 0.65rem;
-  font-size: 0.78rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
   line-height: 1.2;
-  text-align: center;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.35s;
@@ -1073,21 +1073,35 @@ main h2 {
 .swipe-hint.on {
   opacity: 1;
 }
-/* Small places: just below the piece, not over it. */
-.compact:not(.outerwear) .swipe-hint {
-  top: calc(100% - 0.3rem);
-  bottom: auto;
-  max-width: none;
+.swipe-hint svg {
+  flex: none;
+  width: 1.7rem;
+  fill: #fff;
+  animation: swipe-hand 1.5s 0.25s ease-in-out;
 }
-@container outfit (max-width: 600px) {
-  .compact:not(.outerwear) .swipe-hint {
-    max-width: 100%;
-    padding-inline: 0.35rem;
-    font-size: 0.72rem;
+@keyframes swipe-hand {
+  30% {
+    transform: translateX(-0.5rem);
+  }
+  70% {
+    transform: translateX(0.5rem);
   }
 }
-.swipe-row:has(.swipe-hint.on) {
-  z-index: 3; /* above the place below it */
+@container outfit (max-width: 600px) {
+  .swipe-hint {
+    gap: 0.4rem;
+    width: 7.8rem;
+    padding-inline: 0.65rem 0.4rem;
+    font-size: 0.68rem;
+  }
+  .swipe-hint svg {
+    width: 1.4rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-hint svg {
+    animation: none;
+  }
 }
 .swipe-item img {
   height: 100%;
@@ -1635,66 +1649,86 @@ a:focus-visible {
   flex: 0 0 12rem;
   min-width: 0;
 }
-.look-card.has-extras {
-  flex-basis: 16rem;
+.look-card.cols-2 {
+  flex-basis: 14rem;
 }
-.look-card.wide-extras {
-  flex-basis: 20rem;
+.look-card.cols-3 {
+  flex-basis: 18rem;
 }
-/* Every saved piece: the clothes large, the bag and accessories smaller beside them. The card
+.look-card.cols-3.wide {
+  flex-basis: 21rem;
+}
+/* Every saved piece as a flat lay: the clothes large, the accessories smaller around them. The card
    gets wider for more pieces, so the photos stay readable. */
 .outfit-collage {
   display: flex;
-  gap: 0.4rem;
+  gap: 0.5rem;
   width: 100%;
-  height: 13rem;
-  border: 0;
+  height: 17rem;
+  border: 1px solid var(--line);
   border-radius: 18px;
-  background: var(--tile);
-  padding: 0.6rem;
+  background: var(--paper);
+  padding: 0.75rem;
   overflow: hidden;
   cursor: pointer;
 }
-.collage-clothes,
-.collage-extras {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 0.3rem;
+.outfit-collage > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
   min-width: 0;
   height: 100%;
 }
-.collage-clothes {
+.outfit-collage > .lay-left {
   flex: 1;
 }
-.collage-clothes:not(.n1) {
+.outfit-collage > .lay-centre {
+  flex: 1.25;
+  gap: 0.1rem;
+}
+.outfit-collage > .lay-right {
+  flex: 0.75;
+}
+/* More than three: two columns, with the bag across both. */
+.wide .outfit-collage > .lay-right {
+  flex: 1.3;
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
 }
-/* Three pieces: the trousers or dress take the full height, next to the other two. */
-.collage-clothes.n3 .long {
-  grid-row: span 2;
-}
-.collage-extras {
-  flex: 0 0 4rem;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-}
-.wide-extras .collage-extras {
-  flex-basis: 8rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.wide .lay-right .lay-bag {
+  grid-column: 1 / -1;
 }
 .outfit-collage .thumb {
+  flex: 1 1 0;
   aspect-ratio: auto;
   width: 100%;
-  height: 100%;
   min-height: 0;
   border-radius: 8px;
   background: none;
+}
+.outfit-collage .lay-outerwear {
+  flex-grow: 2;
+}
+.outfit-collage .lay-bottom {
+  flex-grow: 1.45;
+}
+.outfit-collage .lay-right .lay-scarf,
+.outfit-collage .lay-right .lay-bag {
+  flex-grow: 1.3;
 }
 .outfit-collage .thumb img {
   width: 100%;
   height: 100%;
   padding: 0;
   object-fit: contain;
+}
+/* The top and bottom meet at the waist, as worn. */
+.outfit-collage .lay-top img {
+  object-position: center bottom;
+}
+.outfit-collage .lay-bottom img {
+  object-position: center top;
 }
 .outfit-card .rename {
   flex: 1;
@@ -1783,20 +1817,17 @@ a:focus-visible {
   .outfit-card {
     flex-basis: 9.5rem;
   }
-  .look-card.has-extras {
-    flex-basis: 13.5rem;
+  .look-card.cols-2 {
+    flex-basis: 12.5rem;
   }
-  .look-card.wide-extras {
-    flex-basis: 17rem;
+  .look-card.cols-3 {
+    flex-basis: 16.5rem;
+  }
+  .look-card.cols-3.wide {
+    flex-basis: 19rem;
   }
   .outfit-collage {
-    height: 11.5rem;
-  }
-  .collage-extras {
-    flex-basis: 3.6rem;
-  }
-  .wide-extras .collage-extras {
-    flex-basis: 7.2rem;
+    height: 15rem;
   }
 }
 

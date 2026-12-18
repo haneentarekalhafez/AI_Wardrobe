@@ -17,25 +17,12 @@ interface Props {
   onAdd: () => void;
   /** Version for pieces beside the outfit. */
   compact?: boolean;
+  /** Touched, pressed or focused, when there are other pieces to swipe to. */
+  onTouch?: (track: HTMLElement, mouse: boolean) => void;
+  /** A swipe started, or (done) changed the piece. */
+  onSwipe?: (done: boolean) => void;
 }
 
-/** Whether this browser's user has swiped before: then the hint is not needed any more. */
-const HINT_KEY = "wardrobe-swiped";
-let swiped = false;
-function hasSwiped() {
-  try {
-    swiped ||= localStorage.getItem(HINT_KEY) === "1";
-  } catch {
-    // Storage is blocked: remembered until the page closes.
-  }
-  return swiped;
-}
-function rememberSwipe() {
-  swiped = true;
-  try {
-    localStorage.setItem(HINT_KEY, "1");
-  } catch {}
-}
 
 const isShort = (g: Garment) => g.type === "Shorts" || g.type === "Skirt";
 
@@ -52,11 +39,10 @@ function Piece({ garment }: { garment: Garment }) {
  * with a trackpad, or use the arrow keys once it has focus. Only the chosen piece shows; the next
  * one slides in during a swipe.
  */
-export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact }: Props) {
+export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items, selectedId, onSelect, onAdd, compact, onTouch, onSwipe }: Props) {
   const start = useRef<{ x: number; width: number; dragging: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
-  const [hint, setHint] = useState(false);
   const name = `swipe-row ${slot.toLowerCase()} ${compact ? "compact" : ""}`;
 
   const index = Math.max(0, items.findIndex((g) => g.id === selectedId));
@@ -64,19 +50,12 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
   const go = (step: number) => {
     const next = items[index + step];
     if (!next) return;
-    setHint(false);
-    rememberSwipe();
+    onSwipe?.(true);
     onSelect(next.id);
   };
-  // First touch or focus of a row with alternatives: a short hint, until the user has swiped once.
-  const offerHint = () => {
-    if (items.length > 1 && !hasSwiped()) setHint(true);
+  const touched = (mouse: boolean) => {
+    if (items.length > 1 && track.current) onTouch?.(track.current, mouse);
   };
-  useEffect(() => {
-    if (!hint) return;
-    const timer = setTimeout(() => setHint(false), 3000);
-    return () => clearTimeout(timer);
-  }, [hint]);
   const latest = useRef(go);
   useEffect(() => {
     latest.current = go;
@@ -143,10 +122,10 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
             go(e.key === "ArrowRight" ? 1 : -1);
           }
         }}
-        onFocus={offerHint}
-        onBlur={() => setHint(false)}
+        // From the keyboard; a press is handled below.
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && touched(!window.matchMedia("(hover: none)").matches)}
         onPointerDown={(e) => {
-          offerHint();
+          touched(e.pointerType === "mouse");
           if (e.button === 0) start.current = { x: e.clientX, width: e.currentTarget.clientWidth, dragging: false };
         }}
         onPointerMove={(e) => {
@@ -156,6 +135,7 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
           if (!s.dragging && Math.abs(dx) < 8) return;
           if (!s.dragging) {
             s.dragging = true;
+            onSwipe?.(false);
             e.currentTarget.setPointerCapture(e.pointerId);
           }
           // Resist at both ends of the row.
@@ -188,12 +168,6 @@ export function SwipeRow({ slot, slotKey = slot, label = SLOT_LABEL[slot], items
         })}
       </div>
 
-      {items.length > 1 && (
-        // The label of the row already says this to screen readers.
-        <span className={`swipe-hint ${hint ? "on" : ""}`} aria-hidden>
-          Swipe for other options
-        </span>
-      )}
       <span className="sr-only" aria-live="polite">
         {active.name}, {index + 1} of {items.length}
       </span>

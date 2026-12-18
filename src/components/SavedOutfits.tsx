@@ -12,9 +12,30 @@ interface Props {
   onDelete: (look: SavedLook) => void;
 }
 
-// Collage order: what reads as an outfit first. "Extra" stands for every accessory ("Extra:Scarf", …).
-const ORDER = ["Outerwear", "Top", "One-piece", "Bottom", "Shoes", "Bag", "Extra"];
-const rank = (key: string) => ORDER.indexOf(key.startsWith("Extra") ? "Extra" : key);
+// The order of the pieces within their column of the flat lay.
+const ORDER = ["Outerwear", "Top", "One-piece", "Bottom", "Shoes", "Extra:Hat", "Extra:Jewelry", "Extra:Scarf", "Extra:Belt", "Extra", "Bag"];
+const rank = (key: string) => ORDER.indexOf(key.startsWith("Extra") && !ORDER.includes(key) ? "Extra" : key);
+
+interface Piece {
+  key: string;
+  garment: Garment;
+}
+
+/**
+ * Three columns: the coat and shoes, then the top and bottom (or one-piece), then the accessories.
+ * Without a coat, some accessories take its place above the shoes.
+ */
+function flatLay(pieces: Piece[]) {
+  const of = (...keys: string[]) => pieces.filter((p) => keys.includes(p.key));
+  const extras = pieces.filter((p) => p.key === "Bag" || p.key.startsWith("Extra"));
+  const coat = of("Outerwear");
+  const above = coat.length ? [] : extras.slice(0, Math.floor(extras.length / 2));
+  return {
+    left: [...coat, ...above, ...of("Shoes")],
+    centre: of("Top", "One-piece", "Bottom"),
+    right: extras.slice(above.length),
+  };
+}
 
 export const outfitName = (look: SavedLook, looks: SavedLook[]) => look.name || `Outfit ${looks.indexOf(look) + 1}`;
 
@@ -26,19 +47,15 @@ export function SavedOutfits({ looks, garments, onOpen, onRename, onDelete }: Pr
   const cards = looks
     .map((look) => ({
       look,
-      items: Object.entries(look.pieces)
+      pieces: Object.entries(look.pieces)
         .filter(([key]) => rank(key) >= 0)
         .sort(([a], [b]) => rank(a) - rank(b))
-        .flatMap(([, id]) => garments.find((g) => g.id === id) ?? []),
+        .flatMap(([key, id]): Piece[] => {
+          const garment = garments.find((g) => g.id === id);
+          return garment ? [{ key, garment }] : [];
+        }),
     }))
-    // The clothes are shown large, with the bag and accessories in smaller places beside them.
-    .map(({ look, items }) => ({
-      look,
-      items,
-      clothes: items.filter((g) => g.category !== "Accessory"),
-      extras: items.filter((g) => g.category === "Accessory"),
-    }))
-    .filter((c) => c.items.length);
+    .filter((c) => c.pieces.length);
   if (!cards.length) return null;
 
   async function finishRename(look: SavedLook) {
@@ -53,25 +70,20 @@ export function SavedOutfits({ looks, garments, onOpen, onRename, onDelete }: Pr
         Saved outfits <span className="count">{cards.length}</span>
       </h3>
       <ul>
-        {cards.map(({ look, clothes, extras }) => {
+        {cards.map(({ look, pieces }) => {
+          const lay = flatLay(pieces);
+          const columns = (["left", "centre", "right"] as const).filter((k) => lay[k].length);
           const name = outfitName(look, looks);
           return (
-            <li key={look.id} className={`outfit-card look-card ${extras.length > 3 ? "wide-extras" : extras.length ? "has-extras" : ""}`}>
+            <li key={look.id} className={`outfit-card look-card cols-${columns.length} ${lay.right.length > 3 ? "wide" : ""}`}>
               <button type="button" className="outfit-collage" onClick={() => onOpen(look)} aria-label={`Open ${name}`}>
-                {clothes.length > 0 && (
-                  <span className={`collage-clothes n${clothes.length}`}>
-                    {clothes.map((g) => (
-                      <GarmentThumb key={g.id} garment={g} className={g.category === "Bottom" || g.category === "One-piece" ? "long" : ""} />
+                {columns.map((column) => (
+                  <span key={column} className={`lay-${column}`}>
+                    {lay[column].map(({ key, garment }) => (
+                      <GarmentThumb key={key} garment={garment} className={`lay-${key.replace("Extra:", "").toLowerCase()}`} />
                     ))}
                   </span>
-                )}
-                {extras.length > 0 && (
-                  <span className="collage-extras">
-                    {extras.map((g) => (
-                      <GarmentThumb key={g.id} garment={g} />
-                    ))}
-                  </span>
-                )}
+                ))}
               </button>
               <div className="card-body">
                 {renaming?.id === look.id ? (
