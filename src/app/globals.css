@@ -1051,7 +1051,7 @@ main h2 {
   opacity: 0;
   pointer-events: none;
 }
-/* A hand beside the tapped piece, showing the swipe once. It never takes the gesture. */
+/* A hand beside a piece, showing the swipe once. It never takes the gesture. */
 .swipe-hint {
   --sweep: 1.1s 0.45s cubic-bezier(0.45, 0, 0.15, 1) both;
   position: absolute;

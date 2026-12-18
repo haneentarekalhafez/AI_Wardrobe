@@ -196,8 +196,9 @@ export function Workspace({ store, tab, go }: Props) {
               onSaveLook={saveLook}
               ref={outfits}
               onAdd={addItem}
-              onStyleMe={(outfit) => {
-                const pick = tryOnPick(outfit);
+              active={tab === "outfit"}
+              onStyleMe={(outfit, chosen) => {
+                const pick = tryOnPick(outfit, chosen);
                 setTryOn({ id: pick?.id ?? null, outfit: outfit.map((g) => g.id) });
                 go("tryon");
               }}

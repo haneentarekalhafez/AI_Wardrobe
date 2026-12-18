@@ -4,19 +4,27 @@ import type { Category } from "./labels.ts";
 
 export type TryOnCategory = "tops" | "bottoms" | "one-pieces";
 
-// Each of these was checked with a real generation. Anything else is not offered.
+// Tops, bottoms and one-pieces were checked with a real generation. The model has no category of its
+// own for jackets and coats: it takes them as tops. Only the request says so; the garment stays
+// Outerwear in the wardrobe. Anything else is not offered.
 export const TRY_ON_CATEGORY: Partial<Record<Category, TryOnCategory>> = {
   Top: "tops",
   Bottom: "bottoms",
   "One-piece": "one-pieces",
+  Outerwear: "tops",
 };
 
 export const canTryOn = (g: { category: Category }) => g.category in TRY_ON_CATEGORY;
 
-const PREFERRED: Category[] = ["Top", "One-piece", "Bottom"];
+const PREFERRED: Category[] = ["Top", "One-piece", "Bottom", "Outerwear"];
 
-/** The piece "Style Me" carries over: the outfit's exact top, or else its next supported piece. */
-export function tryOnPick<T extends { category: Category }>(outfit: T[]): T | undefined {
+/**
+ * The piece "Style Me" carries over: the one the user chose by hand (`chosen`), such as a jacket, or
+ * else the outfit's exact top, or its next supported piece.
+ */
+export function tryOnPick<T extends { id: string; category: Category }>(outfit: T[], chosen?: string): T | undefined {
+  const own = outfit.find((p) => p.id === chosen);
+  if (own && canTryOn(own)) return own;
   for (const c of PREFERRED) {
     const g = outfit.find((p) => p.category === c);
     if (g) return g;

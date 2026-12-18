@@ -100,7 +100,7 @@ The choices are preferences, not filters: the closest available looks are always
 
 1. Verifies the Supabase session with the Auth server. No session, no try-on.
 2. Checks the photos (under 3 MB combined) and the limit.
-3. Uploads both photos to `fashn-ai/fashn-vton-1.5`, claims one generation, and calls `/try_on` with the garment's category (`tops`, `bottoms` or `one-pieces`) and photo type `flat-lay` (garment-only: the app sends the garment's own photo of the item alone).
+3. Uploads both photos to `fashn-ai/fashn-vton-1.5`, claims one generation, and calls `/try_on` with the garment's category (`tops`, `bottoms` or `one-pieces`; the model takes jackets and coats as `tops`, while they stay Outerwear in the wardrobe) and photo type `flat-lay` (garment-only: the app sends the garment's own photo of the item alone).
 4. Returns the image itself. Nothing is stored or logged, and failed calls are not retried.
 
 The limit is 5 generations per account and 15 for the whole site in 24 hours. It lives in the database function `claim_try_on`, and accounts can neither read nor reset the counts. An unreachable Space does not use one up.

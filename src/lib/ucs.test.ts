@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACCESSORY_CLASH, describe, fillPlaces, mainKey, rankOptional, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
-import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
-import { tryOnPick } from "./tryon.ts";
+import { CATEGORIES, COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
+import { canTryOn, TRY_ON_CATEGORY, tryOnPick } from "./tryon.ts";
 
 const g = (id: string, category: Category, color: Color, styles: Style[]): SearchGarment => ({ id, name: id, category, color, styles });
 
@@ -216,6 +216,16 @@ test("explanations come from the breakdown", () => {
 test("Style Me carries the outfit's exact top, or its one-piece", () => {
   assert.equal(tryOnPick(run({ occasion: "Formal event", outerwear: true }).outfit)?.id, "b-navy-shirt");
   assert.equal(tryOnPick(run({ outfitType: "one-piece", outerwear: true }).outfit)?.id, "red-dress");
+});
+
+test("Style Me carries a jacket the user chose, and the model gets it as a top", () => {
+  const outfit = [...run({}).outfit, g("jacket", "Outerwear", "Black", []), g("bag", "Accessory", "Black", [])];
+  assert.equal(tryOnPick(outfit)?.category, "Top");
+  assert.equal(tryOnPick(outfit, "jacket")?.id, "jacket");
+  assert.equal(tryOnPick(outfit, "bag")?.category, "Top");
+  assert.equal(tryOnPick(outfit.slice(3))?.id, "jacket");
+  assert.equal(TRY_ON_CATEGORY.Outerwear, "tops");
+  assert.deepEqual(CATEGORIES.filter((category) => !canTryOn({ category })), ["Shoes", "Accessory"]);
 });
 
 test("each look gets its own fitting bag, varied across looks and by Regenerate", () => {

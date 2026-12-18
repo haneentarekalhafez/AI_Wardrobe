@@ -43,7 +43,10 @@ interface Props {
   onSaveLook: (look: SavedLook) => Promise<void>;
   ref?: Ref<OutfitsHandle>;
   onAdd: () => void;
-  onStyleMe: (outfit: Garment[]) => void;
+  /** Whether this screen is the open one. Every screen stays mounted. */
+  active: boolean;
+  /** `chosen`: the piece to try on first, when the user picked one by hand. */
+  onStyleMe: (outfit: Garment[], chosen?: string) => void;
 }
 
 const PREFERENCES = [
@@ -175,7 +178,7 @@ function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   return { run, index, swaps: swaps as Swaps };
 }
 
-export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, ref, onAdd, onStyleMe }: Props) {
+export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, ref, onAdd, active, onStyleMe }: Props) {
   const [restored] = useState(() => restoreRun(initial, garments));
   const [prefs, setPrefs] = useState<Preferences>(initial?.prefs ?? { occasion: null, style: null, weather: null });
   const [outfitType, setOutfitType] = useState<OutfitType>(initial?.outfitType ?? "separates");
@@ -190,6 +193,8 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const [lookIndex, setLookIndex] = useState(restored?.index ?? 0);
   const [swaps, setSwaps] = useState<Swaps>(restored?.swaps ?? {});
   const hint = useRef<SwipeHintHandle>(null);
+  // Whether the hint was shown, or not needed any more, since this screen was opened.
+  const introduced = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [build, setBuild] = useState<Build>(initial?.build ?? { mode: "full", anchor: null });
   // Choosing the item to build around: shown until one is chosen, and again for Replace.
@@ -319,6 +324,22 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const side = sideKeys.filter((k) => modeOf(k) !== "none" && (pieceIn(k) || rows.every((r) => corePiece(r))));
   const worn: PieceKey[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
   const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
+
+  // Opening this screen with an outfit on it shows the swipe hint once, at a piece with alternatives,
+  // as soon as that piece's photo is loaded and in view (on a phone the preview is further down).
+  const ready = active && rows.every(corePiece);
+  useEffect(() => {
+    if (!ready) return;
+    introduced.current = false;
+    const timer = setInterval(() => {
+      if (introduced.current || hint.current?.introduce()) clearInterval(timer);
+    }, 400);
+    const shownHint = hint.current;
+    return () => {
+      clearInterval(timer);
+      shownHint?.dismiss();
+    };
+  }, [ready]);
 
   /** Shows a look with its own pieces, including the ones swapped in it. */
   function showLook(next: Run, i: number) {
@@ -457,8 +478,14 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         selectedId={current?.id}
         onSelect={(id) => select(key, id)}
         onAdd={onAdd}
-        onTap={(track) => hint.current?.show(track)}
-        onSwipe={() => hint.current?.dismiss()}
+        onHint={(track) => {
+          introduced.current = true;
+          hint.current?.show(track);
+        }}
+        onSwipe={() => {
+          introduced.current = true;
+          hint.current?.dismiss();
+        }}
       />
     );
   }
@@ -769,7 +796,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           </p>
         )}
         {pieces.length > 0 && (
-          <button type="button" className={`btn wide style-me ${look ? "btn-accent" : "btn-primary"}`} onClick={() => onStyleMe(pieces)}>
+          <button type="button" className={`btn wide style-me ${look ? "btn-accent" : "btn-primary"}`} onClick={() => onStyleMe(pieces, anchor && pieces.includes(anchor) ? anchor.id : swapped.Outerwear)}>
             Style Me
           </button>
         )}

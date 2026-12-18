@@ -195,7 +195,7 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
 
       <section className="tryon-picker" aria-label="Choose an item">
         <h2>Virtual Try-On</h2>
-        {choices.length === 0 && <p className="hint">Add a top, bottom or one-piece to try it on.</p>}
+        {choices.length === 0 && <p className="hint">Add a top, bottom, one-piece or jacket to try it on.</p>}
         {categories.length > 1 && (
           <div className="filters sub" role="group" aria-label="Filter items">
             {[null, ...categories].map((c) => (
