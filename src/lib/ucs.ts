@@ -322,7 +322,14 @@ export interface Place {
   candidates: SearchGarment[];
   /** The piece the user chose for it. The other places are ranked around it. */
   pinned?: SearchGarment;
+  /** Hats and jewelry: pieces nearly as good as the best one take turns too, not only equal ones. */
+  vary?: boolean;
+  /** With `vary`: the piece each look had before Regenerate, which now goes after its alternatives. */
+  last?: (string | undefined)[];
 }
+
+/** How much more than the best a hat or piece of jewelry may cost and still take turns with it: one color or style mismatch. */
+export const SIMILAR = 1;
 
 /**
  * Candidates for one optional place, best first, by the same step cost as the search, as if each
@@ -330,12 +337,12 @@ export interface Place {
  * an untagged one, which is unknown. A weak match ranks lower but is never left out.
  */
 function rankPlace(outfit: SearchGarment[], candidates: SearchGarment[], p: Scoring) {
-  const unknown = (g: SearchGarment) => (p.weather && g.weather?.includes(p.weather) ? 0 : 1);
+  const unknown = (g: SearchGarment) => (p.weather && !(g.type && ANY_WEATHER.has(g.type)) && g.weather?.includes(p.weather) ? 0 : 1);
   return [...candidates]
     .sort(byId)
     .map((g) => {
       const b = stepCost(outfit, g, p);
-      return { g, cost: b.stepCost, unknown: unknown(g), wrongWeather: g.category === "Accessory" && b.weatherCost >= 1 };
+      return { g, cost: b.stepCost, occasionCost: b.occasionCost, weatherCost: b.weatherCost, unknown: unknown(g), wrongWeather: g.category === "Accessory" && b.weatherCost >= 1 };
     })
     // A winter hat in hot weather goes last, and is never worn automatically.
     .sort((a, b) => Number(a.wrongWeather) - Number(b.wrongWeather) || a.cost - b.cost || a.unknown - b.unknown);
@@ -353,7 +360,9 @@ export const rankOptional = (outfit: SearchGarment[], candidates: SearchGarment[
  *
  * Among equally good pieces, a look prefers one no earlier look got, and `round` (Regenerate)
  * moves on to the next of them. A worse fit is never chosen for variety, so a piece that is
- * really the best for two looks appears in both. `keep` holds the pieces worn now, which stay
+ * really the best for two looks appears in both. Places with `vary` (hats and jewelry) also take
+ * turns with similarly good pieces: as right for the occasion and the weather, and at most one
+ * color or style mismatch (SIMILAR) behind the best. `keep` holds the pieces worn now, which stay
  * while they are still equally good (after the user swaps another piece).
  *
  * Returns, for each look and place, the ids that may be worn automatically, the chosen one first.
@@ -368,11 +377,11 @@ export function fillPlaces(
 ): Record<string, string[]>[] {
   const used = new Map<string, number>();
   const coatsFor = new Map<string, Set<string>>();
-  return looks.map((clothes) => {
+  return looks.map((clothes, at) => {
     const lists: Record<string, string[]> = {};
     let outfit = clothes;
     const chosen: SearchGarment[] = [];
-    for (const { key, candidates, pinned } of places) {
+    for (const { key, candidates, pinned, vary, last } of places) {
       const isCoat = candidates[0]?.category === "Outerwear";
       const others = places.flatMap((x) => (x.key !== key && x.pinned && x.pinned.category !== "Outerwear" ? [x.pinned] : []));
       let ranked = rankPlace(outfit, candidates, { ...prefs, accessories: [...others, ...chosen] }).filter((x) => !x.wrongWeather);
@@ -382,10 +391,21 @@ export function fillPlaces(
       if (isCoat) ranked = [...ranked.filter((x) => !taken.has(x.g.id)), ...ranked.filter((x) => taken.has(x.g.id))];
 
       const [best] = ranked;
-      const equal = ranked.filter((x) => x.cost === best.cost && x.unknown === best.unknown && taken.has(x.g.id) === taken.has(best.g.id)).map((x) => x.g);
+      const similar = (x: (typeof ranked)[number]) =>
+        vary
+          ? x.occasionCost === best.occasionCost && x.weatherCost === best.weatherCost && x.cost <= best.cost + SIMILAR
+          : x.cost === best.cost && x.unknown === best.unknown && taken.has(x.g.id) === taken.has(best.g.id);
+      const equal = ranked.filter(similar).map((x) => x.g);
+      const before = vary ? last?.[at] : undefined;
       const order = equal
-        .map((_, k) => equal[(k + round) % equal.length])
-        .sort((a, b) => Number(b.id === keep[key]) - Number(a.id === keep[key]) || (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0));
+        // With `vary` the better match stays first, and `last` moves Regenerate on instead.
+        .map((g, k) => (vary ? g : equal[(k + round) % equal.length]))
+        .sort(
+          (a, b) =>
+            Number(b.id === keep[key]) - Number(a.id === keep[key]) ||
+            (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) ||
+            Number(a.id === before) - Number(b.id === before),
+        );
       lists[key] = [...order, ...ranked.map((x) => x.g).filter((g) => !equal.includes(g))].map((g) => g.id);
 
       const worn = pinned ?? order[0];

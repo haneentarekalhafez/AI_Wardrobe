@@ -70,6 +70,8 @@ interface Run {
   round: number;
   /** The outfits (main garments) shown before these, which the search avoided. */
   shown: string[];
+  /** The automatic hat and jewelry of each look before the last Regenerate, to move on from. */
+  last?: Record<string, string[]>;
   /** What the result was based on, to tell when it is out of date. */
   signature: string;
 }
@@ -81,6 +83,8 @@ type SideKey = "Outerwear" | "Bag" | AccessoryKey;
 type ExtraMode = "auto" | "none" | (string & {});
 /** The mode of the coat, the bag and each added accessory type; an accessory type not listed is not added. */
 type SideModes = { Outerwear: ExtraMode; Bag: ExtraMode } & Partial<Record<AccessoryKey, ExtraMode>>;
+/** Places where similarly good pieces take turns, not only equally good ones. */
+const VARIED: ReadonlySet<SideKey> = new Set<SideKey>(["Extra:Hat", "Extra:Jewelry"]);
 type Pins = Partial<Record<SideKey, string>>;
 const isPinned = (mode: ExtraMode | undefined) => !!mode && mode !== "auto" && mode !== "none";
 
@@ -161,8 +165,8 @@ function bestFor(outfit: SearchGarment[], garments: Garment[], options: SearchOp
 /** Runs the suggestion again that was being browsed when the outfit was saved. */
 function restoreRun(initial: OutfitState | null, garments: Garment[]) {
   if (!initial?.suggestion) return null;
-  const { options, index, round = 0, shown = [] } = initial.suggestion;
-  const run: Run = { ...search(garments, options, round, shown), signature: signatureOf(options, garments, options.fixed) };
+  const { options, index, round = 0, shown = [], last } = initial.suggestion;
+  const run: Run = { ...search(garments, options, round, shown), last, signature: signatureOf(options, garments, options.fixed) };
   if (!run.result.ok || !run.result.looks[index]) return null;
   return { run, index, best: bestFor(clothesOf(run.result.looks[index].outfit), garments, options) };
 }
@@ -190,6 +194,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   // Choosing the item to build around: shown until one is chosen, and again for Replace.
   const [choosing, setChoosing] = useState(false);
   const [pickFilter, setPickFilter] = useState<Category | null>(null);
+  const canvas = useRef<HTMLElement>(null);
 
   // Keeps the outfit and preferences, so they can be continued later or on another device.
   const progress = JSON.stringify({
@@ -199,7 +204,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     picked,
     extras: sideModes,
     fromSaved,
-    suggestion: run?.result.ok ? { options: run.options, index: lookIndex, round: run.round, shown: run.shown } : null,
+    suggestion: run?.result.ok ? { options: run.options, index: lookIndex, round: run.round, shown: run.shown, last: run.last } : null,
     build,
   } satisfies OutfitState);
   const stored = useRef(progress);
@@ -278,10 +283,11 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     .filter((key) => modeOf(key) !== "none")
     .map((key) => {
       const candidates = toSearch(inSlot(key));
-      return { key, candidates, pinned: candidates.find((g) => g.id === base[key]) };
+      return { key, candidates, pinned: candidates.find((g) => g.id === base[key]), vary: VARIED.has(key), last: run?.last?.[key] };
     });
   // Worked out for all looks together, so equally good pieces are spread over them.
-  const lookFill = look && run ? fillPlaces(looks.map((l) => clothesOf(l.outfit)), places, run.options, run.round)[lookIndex] : undefined;
+  const fills = look && run ? fillPlaces(looks.map((l) => clothesOf(l.outfit)), places, run.options, run.round) : [];
+  const lookFill = fills[lookIndex];
   const fill: Record<string, string[]> =
     lookFill && !customized && run?.signature === signature
       ? lookFill
@@ -318,6 +324,14 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     setLookIndex(i);
   }
 
+  /** Shows another look, with the whole preview in view: it only scrolls when part of it is cut off. */
+  function switchLook(i: number) {
+    showLook(run!, i);
+    const outfit = canvas.current?.querySelector(".rows")?.getBoundingClientRect();
+    const bar = document.querySelector(".add-bar")?.getBoundingClientRect().top ?? window.innerHeight;
+    if (outfit && outfit.bottom > bar) canvas.current!.scrollIntoView({ block: "start" });
+  }
+
   // Unchanged preferences and wardrobe: the next looks. Turning a coat, bag or accessory on or off keeps this.
   const regenerate = !!run?.result.ok && run.signature === signature && run.options.outfitType === type;
 
@@ -337,8 +351,9 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
       coat: chosen.find((g) => g.category === "Outerwear")?.id,
       fixed: fixedId,
     };
+    const last = Object.fromEntries(places.filter((x) => x.vary).map(({ key }) => [key, fills.map((f) => f[key]?.[0] ?? "")]));
     const next: Run = regenerate
-      ? { ...search(garments, options, run!.round + 1, shownSoFar(run!)), signature }
+      ? { ...search(garments, options, run!.round + 1, shownSoFar(run!)), last, signature }
       : { ...search(garments, options, 0, []), signature };
     setRun(next);
     showLook(next, 0, nextModes);
@@ -581,7 +596,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         )}
       </section>
 
-      <section className="canvas" aria-label="Your outfit">
+      <section className="canvas" ref={canvas} aria-label="Your outfit">
         <div className="canvas-head">
           {look && run ? (
             <div className="look-nav" role="group" aria-label="Suggested looks">
@@ -589,7 +604,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
                 type="button"
                 aria-label="Previous look"
                 disabled={lookIndex === 0}
-                onClick={() => showLook(run, lookIndex - 1)}
+                onClick={() => switchLook(lookIndex - 1)}
               >
                 ‹
               </button>
@@ -600,7 +615,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
                 type="button"
                 aria-label="Next look"
                 disabled={lookIndex === looks.length - 1}
-                onClick={() => showLook(run, lookIndex + 1)}
+                onClick={() => switchLook(lookIndex + 1)}
               >
                 ›
               </button>
@@ -626,7 +641,8 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           </div>
         </div>
 
-        {/* The outfit stands on the center line. A layer goes left, behind the top, and extras go right. */}
+        {/* The outfit stands on the center line. A layer goes left, behind the top. Each extra
+            has its own place beside it: hat and scarf at the head, jewelry at the neckline, belt at the waist. */}
         <div className={`canvas-body ${coat.length ? "with-coat" : ""} ${side.length ? "with-side" : ""}`}>
           <div className="rows">{rows.map((s) => row(s))}</div>
           {coat.map((s) => row(s, true))}

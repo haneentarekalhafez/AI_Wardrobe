@@ -697,6 +697,7 @@ main h2 {
   background: var(--paper);
   border-radius: 24px;
   overflow: hidden;
+  scroll-margin-top: 4.4rem; /* below the sticky header */
 }
 .pref-grid {
   display: grid;
@@ -797,7 +798,7 @@ main h2 {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 1rem 1.25rem 0.5rem;
+  padding: 0.75rem 1.25rem 0.5rem;
 }
 .look-title,
 .look-nav strong {
@@ -827,13 +828,17 @@ main h2 {
   color: #a19e95;
   cursor: default;
 }
-/* The rows keep the full width, so adding a layer or a bag never moves the outfit itself. */
+/* The rows keep the full width, so adding a layer or a bag never moves the outfit itself.
+   --u scales every piece: top, bottom and shoes are 734 units tall, which fill the screen between
+   the look buttons and the + Add Item bar (15rem: header, spacing, look buttons and that bar). */
 .canvas-body {
-  --u: clamp(0.72px, 0.105vh, 1px); /* the whole look fits a normal screen */
+  --u: clamp(0.5px, (100svh - 15rem) / 734, 1px);
   position: relative;
   display: grid;
-  container-type: inline-size;
-  padding: 0.75rem 0 1.5rem;
+  align-items: start;
+  container: outfit / inline-size;
+  min-height: calc(734 * var(--u) + 1rem); /* the same for every look, so switching never moves the page */
+  padding: 0.25rem 0 0.75rem;
 }
 .rows,
 .side {
@@ -844,15 +849,35 @@ main h2 {
   z-index: 1;
 }
 .side {
+  /* Two columns right of the outfit: hat, jewelry and belt next to it, scarf and bag outside them.
+     Places keep their height on the body whether or not the others are on. */
   z-index: 2;
-  align-self: start;
-  justify-self: end;
-  width: 24%;
-  margin-top: calc(185 * var(--u));
+  display: grid;
+  grid-template-columns: calc(50% + 145 * var(--u)) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows:
+    minmax(calc(135 * var(--u)), auto) minmax(calc(115 * var(--u)), auto) minmax(calc(110 * var(--u)), auto)
+    minmax(calc(150 * var(--u)), auto);
+  gap: 0 0.5rem;
   padding-right: 0.75rem;
+  pointer-events: none;
 }
-.side > * + * {
-  margin-top: 1.25rem;
+.side > * {
+  pointer-events: auto;
+}
+.side > [data-slot="Extra:Hat"] {
+  grid-area: 1 / 2;
+}
+.side > [data-slot="Extra:Jewelry"] {
+  grid-area: 2 / 2;
+}
+.side > [data-slot="Extra:Belt"] {
+  grid-area: 3 / 2;
+}
+.side > [data-slot="Extra:Scarf"] {
+  grid-area: 1 / 3 / 3;
+}
+.side > [data-slot="Bag"] {
+  grid-area: 3 / 3 / 5;
 }
 .canvas-foot {
   display: flex;
@@ -875,12 +900,13 @@ main h2 {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-height: 8rem;
+  margin: 0.2rem 0;
   border: 1.5px dashed var(--line);
   border-radius: var(--radius);
-  padding: 0.75rem;
+  padding: 0.35rem;
   text-align: center;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
   color: var(--muted);
 }
 .extra-empty p {
@@ -888,10 +914,10 @@ main h2 {
 }
 /* + Add item and Choose one: two small buttons of the same kind, one above the other. */
 .extra-empty .btn {
-  width: min(100%, 9rem);
-  min-height: 2.1rem;
-  padding: 0.3rem 0.75rem;
-  font-size: 0.8rem;
+  width: min(100%, 8rem);
+  min-height: 1.75rem;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.76rem;
 }
 
 /* Each row is as tall as its active piece, so the stack stays one outfit. */
@@ -921,13 +947,8 @@ main h2 {
 }
 /* Beside the outfit: the neighboring pieces show as slivers at the edges. */
 .swipe-row.compact {
-  --h: 170px;
-  --step: 70cqw;
-  padding-bottom: 0.4rem;
-  box-sizing: content-box;
-}
-.swipe-row.compact.fixed {
-  padding-bottom: 2rem;
+  --h: auto; /* as tall as its place */
+  --step: 78cqw;
 }
 /* The layer: from the shoulders to below the hips, beside the top and tucked behind it, so it
    reads as outerwear. The photo keeps its proportions (contain), on a computer and a phone. */
@@ -936,7 +957,7 @@ main h2 {
   --step: 100%;
   container-type: normal;
   position: absolute;
-  top: 0.75rem;
+  top: 0.25rem;
   right: calc(50% + 45 * var(--u));
   width: min(265 * var(--u), 50% - 45 * var(--u) - 2px);
 }
@@ -963,6 +984,33 @@ main h2 {
 .with-coat .rows .swipe-row:first-child :is(.current img, .peek.after, button) {
   pointer-events: auto;
 }
+/* A narrow preview (a phone or small tablet): one column at the right, and the bag at the left, below the layer. */
+@container outfit (max-width: 600px) {
+  .side {
+    grid-template-columns: calc(50% - 105 * var(--u)) calc(225 * var(--u)) minmax(0, 1fr);
+    grid-template-rows:
+      minmax(calc(100 * var(--u)), auto) minmax(calc(110 * var(--u)), auto) minmax(calc(100 * var(--u)), auto)
+      minmax(calc(105 * var(--u)), auto) minmax(calc(130 * var(--u)), auto);
+    column-gap: 0;
+    padding-inline: 0.4rem;
+  }
+  .side > [data-slot="Extra:Hat"] {
+    grid-area: 1 / 3;
+  }
+  .side > [data-slot="Extra:Scarf"] {
+    grid-area: 2 / 3;
+  }
+  .side > [data-slot="Extra:Jewelry"] {
+    grid-area: 3 / 3;
+  }
+  .side > [data-slot="Extra:Belt"] {
+    grid-area: 4 / 3;
+  }
+  .side > [data-slot="Bag"] {
+    grid-area: 4 / 1 / 6;
+    margin-top: calc(45 * var(--u));
+  }
+}
 /* Controls and neighbors make room on the side that is taken. */
 .with-coat .rows .before,
 .with-side .rows .after {
@@ -977,10 +1025,10 @@ main h2 {
   user-select: none;
 }
 .compact .swipe-track {
-  bottom: 0.4rem;
+  inset-block: 0.2rem;
 }
 .compact.fixed .swipe-track {
-  bottom: 2rem;
+  bottom: 1.5rem;
 }
 .swipe-track:focus-visible {
   outline: 2px solid var(--ink);
@@ -1004,7 +1052,7 @@ main h2 {
     opacity 0.28s;
 }
 .compact .swipe-item {
-  width: 62cqw;
+  width: 74cqw;
 }
 .compact .swipe-item.peek.after {
   justify-content: flex-start;
@@ -1394,6 +1442,7 @@ a:focus-visible {
   .canvas {
     margin-inline: -1rem;
     border-radius: 0;
+    scroll-margin-top: 5.9rem;
   }
   .canvas-head {
     padding: 0.75rem 0.75rem 0.25rem;
@@ -1411,7 +1460,8 @@ a:focus-visible {
     font-stretch: 100%;
   }
   .canvas-body {
-    --u: clamp(0.66px, 0.11vh, 0.82px);
+    /* Below the taller phone header; a short phone scrolls a little rather than shrinking further. */
+    --u: clamp(0.68px, (100svh - 14.5rem) / 734, 0.85px);
   }
   .swipe-row {
     --step: 60cqw;
@@ -1420,7 +1470,10 @@ a:focus-visible {
     width: 56cqw;
   }
   .swipe-row.compact {
-    --h: 110px;
+    --step: 78cqw;
+  }
+  .compact .swipe-item {
+    width: 74cqw;
   }
   .arrow {
     width: 2.4rem;
@@ -1435,10 +1488,6 @@ a:focus-visible {
   }
   .row-tools {
     left: 0.6rem;
-  }
-  .side {
-    width: 26%;
-    padding-right: 0.4rem;
   }
   .with-coat .rows .swipe-row:first-child .row-tools {
     right: 0.6rem;

@@ -79,9 +79,10 @@ export interface OutfitState {
   /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
   /**
    * `round` counts Regenerate presses, which change the bag and accessory; `shown` lists the
-   * outfits (main garments) shown before this suggestion, which it avoided.
+   * outfits (main garments) shown before this suggestion, which it avoided; `last` the hat and
+   * jewelry each look had before it.
    */
-  suggestion: { options: SearchOptions; index: number; round?: number; shown?: string[] } | null;
+  suggestion: { options: SearchOptions; index: number; round?: number; shown?: string[]; last?: Record<string, string[]> } | null;
   /** Full outfit, or looks built around one item the user fixed. Missing means Full outfit. */
   build?: { mode: "full" | "around"; anchor: string | null };
 }

@@ -444,3 +444,21 @@ test("rankOptional lists every candidate, fitting ones first", () => {
   assert.equal(ids[0], "y");
   assert.deepEqual(fillOne([{ outfit }], cands, o)[0], ids);
 });
+
+test("similar hats and jewelry take turns over looks and Regenerate; unsuitable ones do not", () => {
+  const looks = ["White", "Black", "Gray"].map((c, i) => [g(`t${i}`, "Top", c as Color, ["Casual"]), g("b", "Bottom", "Blue", ["Casual"])]);
+  const hat = (id: string, color: Color, styles: Style[], weather?: SearchGarment["weather"]) => ({ ...g(id, "Accessory", color, styles), type: "Hat" as const, weather });
+  const prefs = opts({ occasion: "Everyday", weather: "Hot" });
+  const turn = (candidates: SearchGarment[], last?: string[]) => fillPlaces(looks, [{ key: "x", candidates, vary: true, last }], prefs).map((l) => l.x[0]);
+  // The sun hat is the better match (tagged, neutral); the brown cap has one clash with the jeans.
+  const hats = [hat("sun", "Beige", ["Casual"], ["Hot"]), hat("cap", "Brown", ["Casual"]), hat("beanie", "Black", ["Casual"], ["Cold"]), hat("gala", "Black", ["Elegant"])];
+  const first = turn(hats);
+  assert.deepEqual(first, ["sun", "cap", "sun"]);
+  assert.deepEqual(turn(hats, first), ["cap", "sun", "cap"]);
+  // Without real alternatives the best one repeats.
+  assert.deepEqual(turn([hats[0], hats[2], hats[3]]), ["sun", "sun", "sun"]);
+  // A weather tag on jewelry does not count.
+  const rings = [hat("a-ring", "Gray", ["Casual"]), hat("b-ring", "Gray", ["Casual"], ["Hot"])].map((x) => ({ ...x, type: "Jewelry" as const }));
+  assert.deepEqual(rankOptional(looks[0], rings, prefs), ["a-ring", "b-ring"]);
+  assert.deepEqual(turn(rings), ["a-ring", "b-ring", "a-ring"]);
+});
