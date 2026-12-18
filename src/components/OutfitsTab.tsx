@@ -401,7 +401,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     // After those, every other piece of that type, the closer matches first.
     const rest = isSide(key) && core.length ? rankOptional(toSearch(core), toSearch(items), prefs) : items.map((g) => g.id);
     const order = [...ids, ...rest.filter((id) => !ids.includes(id))];
-    // Only the coat before the shown one peeks in (the next is behind the top), so one goes there.
+    // The second-best coat goes before the shown one, so the closest two are one swipe away either way.
     if (key === "Outerwear" && order.length > 1) order.splice(0, 2, order[1], order[0]);
     return order.map((id) => items.find((g) => g.id === id)).filter((g): g is Garment => !!g);
   }
@@ -457,7 +457,6 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         selectedId={current?.id}
         onSelect={(id) => select(key, id)}
         onAdd={onAdd}
-        fixed={key === anchorKey}
       />
     );
   }
@@ -497,7 +496,6 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           <div className="fixed-piece">
             <GarmentThumb garment={anchor} />
             <p>
-              <span className="badge">Fixed in every look</span>
               <strong>{anchor.name}</strong>
               <span className="fixed-actions">
                 <button type="button" className="link-btn" onClick={() => setChoosing(true)}>

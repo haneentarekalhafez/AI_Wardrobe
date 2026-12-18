@@ -946,16 +946,16 @@ main h2 {
 .swipe-row.short {
   --h: calc(215 * var(--u));
 }
-/* Beside the outfit: the neighboring pieces show as slivers at the edges. */
+/* Beside the outfit: the next piece waits just outside the place. */
 .swipe-row.compact {
   --h: auto; /* as tall as its place */
-  --step: 82cqw;
+  --step: 100cqw;
 }
 /* The layer: from the shoulders to below the hips, beside the top with only its edge tucked behind
    it, so a long coat is seen whole. The photo keeps its proportions (contain), on a computer and a phone. */
 .swipe-row.compact.outerwear {
   --h: calc(345 * var(--u));
-  --step: 88%;
+  --step: 100%;
   container-type: normal;
   position: absolute;
   top: 0.25rem;
@@ -967,23 +967,17 @@ main h2 {
   width: 100%;
   justify-content: flex-end;
 }
-/* The coat before it peeks in on the left; the next one would sit behind the top. */
+/* During a swipe the next coat may pass outside its own place. */
 .swipe-row.outerwear .swipe-track {
   overflow: visible;
-  clip-path: inset(0 0 0 -100%); /* one whole neighbor, not a cut-off part of it */
-}
-.swipe-row.outerwear .swipe-item.peek.after {
-  opacity: 0;
-}
-.outerwear .row-tools {
-  z-index: 3;
+  clip-path: inset(0 -30% 0 -100%);
 }
 /* Only the top's own photo takes swipes there, so the layer behind it can be swiped too. */
 .with-coat .rows {
   pointer-events: none;
 }
 .with-coat .rows .swipe-row:not(:first-child),
-.with-coat .rows .swipe-row:first-child :is(.current img, .peek.after, button) {
+.with-coat .rows .swipe-row:first-child :is(.current img, button) {
   pointer-events: auto;
 }
 /* A narrow preview (a phone or small tablet): one column at the right, and the bag at the left, below the layer. */
@@ -1014,11 +1008,6 @@ main h2 {
     --beside: calc(85 * var(--u));
   }
 }
-/* Controls and neighbors make room on the side that is taken. */
-.with-coat .rows .before,
-.with-side .rows .after {
-  visibility: hidden;
-}
 .swipe-track {
   position: absolute;
   inset: 0;
@@ -1029,9 +1018,6 @@ main h2 {
 }
 .compact:not(.outerwear) .swipe-track {
   inset-block: 0.35rem;
-}
-.compact.fixed .swipe-track {
-  bottom: 1.5rem;
 }
 .swipe-track:focus-visible {
   outline: 2px solid var(--ink);
@@ -1057,18 +1043,51 @@ main h2 {
 .compact .swipe-item {
   width: 78cqw;
 }
-.compact .swipe-item.peek.after {
-  justify-content: flex-start;
-}
-.compact .swipe-item.peek.before {
-  justify-content: flex-end;
-}
 .dragging .swipe-item {
   transition: none;
 }
+/* Only the chosen piece shows at rest; the next one fades in while it slides. */
 .swipe-item.peek {
-  opacity: 0.38;
-  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.swipe-hint {
+  position: absolute;
+  z-index: 3;
+  bottom: 0.4rem;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 100%;
+  border-radius: 12px;
+  background: rgb(21 20 15 / 85%);
+  color: #fff;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+.swipe-hint.on {
+  opacity: 1;
+}
+/* Small places: just below the piece, not over it. */
+.compact:not(.outerwear) .swipe-hint {
+  top: calc(100% - 0.3rem);
+  bottom: auto;
+  max-width: none;
+}
+@container outfit (max-width: 600px) {
+  .compact:not(.outerwear) .swipe-hint {
+    max-width: 100%;
+    padding-inline: 0.35rem;
+    font-size: 0.72rem;
+  }
+}
+.swipe-row:has(.swipe-hint.on) {
+  z-index: 3; /* above the place below it */
 }
 .swipe-item img {
   height: 100%;
@@ -1131,36 +1150,6 @@ main h2 {
 }
 .arrow.next {
   right: 0.75rem;
-}
-.row-tools {
-  position: absolute;
-  z-index: 2;
-  top: 0.4rem;
-  left: 0.9rem;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.15rem;
-}
-.compact .row-tools {
-  top: auto;
-  bottom: 0.1rem;
-  left: 2rem;
-  right: 2rem;
-  align-items: center;
-}
-.with-coat .rows .swipe-row:first-child .row-tools {
-  left: auto;
-  right: 0.9rem;
-  align-items: flex-end;
-}
-.with-coat .rows .bottom .row-tools {
-  top: calc(100 * var(--u));
-}
-/* The layer's controls stay clear of the bottoms next to them. */
-.swipe-row.outerwear .row-tools {
-  left: 0;
-  right: 4.25rem;
 }
 .empty-row {
   height: auto;
@@ -1473,7 +1462,7 @@ a:focus-visible {
     width: 56cqw;
   }
   .swipe-row.compact {
-    --step: 88cqw;
+    --step: 100cqw;
   }
   .compact .swipe-item {
     width: 86cqw;
@@ -1488,24 +1477,6 @@ a:focus-visible {
   }
   .arrow.next {
     right: 0.15rem;
-  }
-  .row-tools {
-    left: 0.6rem;
-  }
-  .with-coat .rows .swipe-row:first-child .row-tools {
-    right: 0.6rem;
-  }
-  .side .row-tools {
-    left: 0;
-    right: 0;
-  }
-  .swipe-row.outerwear .row-tools {
-    left: 0.25rem;
-    right: auto;
-    width: 6.3rem;
-  }
-  .with-coat .rows .bottom .row-tools {
-    top: calc(145 * var(--u));
   }
   .card-name {
     white-space: normal;

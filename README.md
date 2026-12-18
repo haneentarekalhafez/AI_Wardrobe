@@ -3,7 +3,7 @@
 Intro to AI course project. The app has three tabs:
 
 1. **My Wardrobe**: browse by category, then by type. Each category is one row of cards that scrolls sideways (swipe on a phone, arrows on a computer), with the next card peeking in when there are more. Add a photo and the app removes its background and suggests its tags automatically. Tags come from CLIP (`Xenova/clip-vit-base-patch32`, zero-shot image classification) running in the browser.
-2. **Outfits**: build a look by swiping one garment row at a time (swipe on a phone; drag with the mouse, scroll sideways with a trackpad or use the arrow keys on a computer; the neighboring pieces peek in), or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather. **Full outfit** suggests every piece; **Build around an item** keeps one piece the user chose (say, a pair of shoes) in every look and suggests the rest around it.
+2. **Outfits**: build a look by swiping one garment row at a time (swipe on a phone; drag with the mouse, scroll sideways with a trackpad or use the arrow keys on a computer; only the chosen piece shows, and the next one slides in), or let Uniform Cost Search suggest up to three looks for an optional occasion, preferred style and weather. **Full outfit** suggests every piece; **Build around an item** keeps one piece the user chose (say, a pair of shoes) in every look and suggests the rest around it.
 3. **Virtual Try-On**: for signed-in accounts, a live try-on of one garment through the official FASHN VTON v1.5 Hugging Face Space. **Save try-on** keeps a result under **Saved try-ons** in My Wardrobe.
 
 Signed-out visitors see only a welcome page, where a wardrobe opens and an example outfit made from the project's own garment photos comes together on a card reading "Organize your wardrobe" and "Save outfits · Try on", beside **Sign in** and **Create account**. Each account keeps its wardrobe, saved outfits, saved try-ons, current outfit and preferences in Supabase, so it continues on any device. A new account starts with an empty wardrobe.
@@ -114,7 +114,7 @@ The model applies one garment at a time. Outerwear is not offered, because it ha
 3. Add a few more items, then sign in with the same account in a second browser to see the same clothes.
 4. **Outfits**: add **+ Outerwear** and **+ Bag**, and swipe the trousers. Only that piece changes. Swipe to another bag: it stays in every look. **+ Accessory → Scarf / Hijab**, then **+ Accessory → Belt**: both are worn together, each in its own row.
 5. **Occasion: Work → Suggest looks**, browse **Look 1 of 3** (each look brings its own bag and accessory), press **Regenerate** for three different outfits, then **Save outfit**. It appears under **Saved outfits** in My Wardrobe, where it can be opened, renamed or deleted.
-6. **Build around an item** → filter to **Shoes** → pick a pair. It shows as **Fixed in every look**. **Suggest looks**, browse the three looks and **Regenerate**: the shoes stay while the rest changes.
+6. **Build around an item** → filter to **Shoes** → pick a pair. It shows with **Replace** and **Clear**. **Suggest looks**, browse the three looks and **Regenerate**: the shoes stay while the rest changes.
 7. Show the search behind it: `npm run ucs-demo -- --occasion Work`.
 8. **Style Me** → upload a front-facing photo → **Generate try-on** → switch between **Try-on** and **Original** → **Save try-on**. It appears under **Saved try-ons** in My Wardrobe, where it can be opened or deleted, also from another device.
 
