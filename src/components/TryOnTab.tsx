@@ -30,7 +30,6 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
   const busy = useRef(false);
   const [person, setPerson] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [worn, setWorn] = useState(false);
   const [filter, setFilter] = useState<Category | null>(null);
   const [working, setWorking] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -70,7 +69,8 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
         return setError(TRY_ON_ERRORS.bad_request.message);
       }
       const fd = new FormData();
-      fd.append("garmentPhotoType", worn ? "model" : "flat-lay");
+      // The garment's own photo shows the item alone (garment-only mode).
+      fd.append("garmentPhotoType", "flat-lay");
       fd.append("category", TRY_ON_CATEGORY[garment.category]!);
       fd.append("person", new File([photos[0]], "person.jpg", { type: "image/jpeg" }));
       fd.append("garment", new File([photos[1]], "garment.jpg", { type: "image/jpeg" }));
@@ -271,7 +271,6 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
           <div className="tryon-selected">
             <GarmentThumb garment={garment} />
             <p>
-              <span className="muted">Trying on</span>
               <strong>{garment.name}</strong>
             </p>
           </div>
@@ -283,24 +282,15 @@ export function TryOnTab({ garments, selectedId, onSelect, outfit, onShowOutfit,
             {error}
           </p>
         )}
-        {garment && person && (
-          <div className="tryon-form">
-            <label className="check">
-              <input type="checkbox" checked={worn} onChange={(e) => setWorn(e.target.checked)} disabled={working} />
-              Someone is wearing this item in its photo
-            </label>
-            <button type="button" className="btn btn-accent wide" onClick={generate} disabled={working || !garment.display}>
-              {working ? "Creating…" : "Generate try-on"}
-            </button>
-            <p className="hint">
-              Your photo is sent to an outside service to create the image. This site doesn&apos;t save your photo; the result is kept
-              only if you tap Save try-on.
-            </p>
-          </div>
-        )}
-        {garment && !person && (
-          <button type="button" className="btn btn-accent wide" onClick={choosePhoto}>
-            Upload your photo
+        {garment && (
+          // Without a photo yet, it asks for one first; nothing is generated until there is one.
+          <button
+            type="button"
+            className="btn btn-accent wide"
+            onClick={person ? generate : choosePhoto}
+            disabled={working || !garment.display}
+          >
+            {working ? "Creating…" : "Generate try-on"}
           </button>
         )}
       </section>

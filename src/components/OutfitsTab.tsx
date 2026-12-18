@@ -453,18 +453,19 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           </div>
         )}
         {around && (!anchor || choosing) && (
-          <div className="build-around">
+          <div
+            className="build-around"
+            // Closing the picker (× or Escape) keeps the item chosen before.
+            onKeyDown={(e) => anchor && e.key === "Escape" && setChoosing(false)}
+          >
             <p className="hint">
               {garments.length ? "Choose the item to build your looks around." : "Add an item to My Wardrobe to build around it."}
-              {anchor && (
-                <>
-                  {" "}
-                  <button type="button" className="link-btn" onClick={() => setChoosing(false)}>
-                    Keep {anchor.name}
-                  </button>
-                </>
-              )}
             </p>
+            {anchor && (
+              <button type="button" className="build-close" aria-label="Close" title="Close" onClick={() => setChoosing(false)}>
+                ×
+              </button>
+            )}
             {pickCategories.length > 1 && (
               <div className="filters sub" role="group" aria-label="Filter items">
                 {[null, ...pickCategories].map((c) => (

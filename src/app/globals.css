@@ -718,10 +718,32 @@ main h2 {
   cursor: not-allowed;
 }
 .build-around {
+  position: relative;
   margin-bottom: 1rem;
 }
 .build-around .hint {
   margin-top: 0;
+  padding-right: 2.5rem;
+}
+/* Closes the picker and keeps the item chosen before. */
+.build-close {
+  position: absolute;
+  top: -0.45rem;
+  right: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.build-close:hover {
+  background: var(--ink);
+  color: #fff;
 }
 .build-around .filters {
   margin-bottom: 0.6rem;
@@ -1234,15 +1256,9 @@ main h2 {
   margin: 0;
   line-height: 1.25;
 }
-.tryon-selected .muted {
-  font-size: 0.85rem;
-}
 .tryon-action .btn {
   min-height: 3rem;
   margin-top: 0.5rem;
-}
-.tryon-form {
-  margin-top: 1rem;
 }
 
 .site-footer {
@@ -1506,19 +1522,6 @@ a:focus-visible {
 }
 .account-switch .link-btn {
   font-size: inherit;
-}
-.check {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.75rem;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-.check input {
-  width: 1.15rem;
-  height: 1.15rem;
-  accent-color: var(--accent-ink);
 }
 @media (max-width: 700px) {
   .account-btn {
