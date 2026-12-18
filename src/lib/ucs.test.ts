@@ -396,7 +396,7 @@ test("building around a one-piece varies the shoes and coat instead", () => {
 
 test("rankOptional lists every candidate, fitting ones first", () => {
   const outfit = [g("t", "Top", "Blue", ["Casual"]), g("b", "Bottom", "Red", ["Casual"])];
-  const cands = [g("x", "Accessory", "Green", ["Formal"]), g("y", "Accessory", "Black", ["Casual"]), g("z", "Accessory", "Yellow", ["Casual"])];
+  const cands = [g("x", "Accessory", "Green", ["Dressy"]), g("y", "Accessory", "Black", ["Casual"]), g("z", "Accessory", "Pink", ["Casual"])];
   const o = opts({ occasion: "Everyday" });
   const ids = rankOptional(outfit, cands, o);
   assert.deepEqual([...ids].sort(), ["x", "y", "z"]);
