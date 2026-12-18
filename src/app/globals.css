@@ -409,7 +409,11 @@ main h2 {
   scroll-padding-inline: 0.25rem;
   padding: 0.25rem 0.25rem 0.5rem;
   margin-inline: -0.25rem;
-  scrollbar-width: thin;
+  /* No visible scrollbar: rows move by swipe, trackpad, or the arrows. */
+  scrollbar-width: none;
+}
+.grid::-webkit-scrollbar {
+  display: none;
 }
 .card {
   min-width: 0;
