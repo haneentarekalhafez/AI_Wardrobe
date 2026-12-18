@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACCESSORY_CLASH, accessorize, mainKey, rankOptional, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
+import { ACCESSORY_CLASH, describe, fillPlaces, mainKey, rankOptional, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
 import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
 import { tryOnPick } from "./tryon.ts";
 
@@ -23,6 +23,9 @@ function run(o: Partial<SearchOptions>, items = wardrobe) {
   assert.ok(r.ok);
   return { ...r, ...r.looks[0] };
 }
+/** One optional place filled for each look. */
+const fillOne = (looks: { outfit: SearchGarment[] }[], candidates: SearchGarment[], o: SearchOptions, round = 0) =>
+  fillPlaces(looks.map((l) => l.outfit), [{ key: "x", candidates }], o, round).map((l) => l.x);
 const ids = (r: { outfit: SearchGarment[] }) => r.outfit.map((x) => x.id);
 
 // Scoring rules written out independently of the implementation. Returns every outfit's cost.
@@ -228,30 +231,68 @@ test("each look gets its own fitting bag, varied across looks and by round", () 
   const r = uniformCostSearch(items, o);
   assert.ok(r.ok);
   assert.equal(r.looks.length, 3);
-  const first = accessorize(r.looks, bags, o);
-  // The elegant bag does not suit everyday wear, so it is never offered.
-  assert.ok(first.every((l) => !l.includes("bag-gown")));
+  const first = fillOne(r.looks, bags, o);
+  // The elegant bag does not suit everyday wear: it ranks last, but can still be chosen.
+  assert.ok(first.every((l) => l.at(-1) === "bag-gown"));
   // Two bags fit, so the first two looks get different ones and the third repeats one.
   assert.notEqual(first[0][0], first[1][0]);
   assert.ok(["bag-black", "bag-tan"].includes(first[2][0]));
   // The next round moves every look on to another fitting bag.
-  const next = accessorize(r.looks, bags, o, 1);
+  const next = fillOne(r.looks, bags, o, 1);
   next.forEach((l, i) => assert.notEqual(l[0], first[i][0]));
 });
 
-test("a single fitting accessory repeats, and none leaves the slot empty", () => {
-  const r = uniformCostSearch(wardrobe, opts({ occasion: "Formal event" }));
+test("the best piece repeats when it is best for every look, and a weak match is still worn", () => {
+  const o = opts({ occasion: "Formal event" });
+  const r = uniformCostSearch(wardrobe, o);
   assert.ok(r.ok);
-  const one = accessorize(r.looks, [g("pearls", "Accessory", "White", ["Elegant", "Dressy"]), g("cap", "Accessory", "Red", ["Sporty"])], opts({ occasion: "Formal event" }));
-  assert.deepEqual(one.map((l) => l[0]), r.looks.map(() => "pearls"));
-  assert.deepEqual(accessorize(r.looks, [g("cap", "Accessory", "Red", ["Sporty"])], opts({ occasion: "Formal event" })), r.looks.map(() => []));
+  const pearls = g("pearls", "Accessory", "White", ["Elegant", "Dressy"]), cap = g("cap", "Accessory", "Red", ["Sporty"]);
+  assert.deepEqual(fillOne(r.looks, [pearls, cap], o), r.looks.map(() => ["pearls", "cap"]));
+  assert.deepEqual(fillOne(r.looks, [cap], o), r.looks.map(() => ["cap"]));
 });
 
-test("an accessory may clash with one of the look's colors, not two", () => {
-  const look = { outfit: [g("t", "Top", "Blue", []), g("b", "Bottom", "Blue", []), g("s", "Shoes", "White", [])], breakdown: [], totalCost: 0 };
-  const two = { outfit: [g("t", "Top", "Red", []), g("b", "Bottom", "Blue", []), g("s", "Shoes", "White", [])], breakdown: [], totalCost: 0 };
-  const bag = [g("bag", "Accessory", "Brown", [])];
-  assert.deepEqual(accessorize([look, two], bag, opts()), [["bag"], []]);
+test("a matching bag is worn even without the style or weather tag, or with two color clashes", () => {
+  const outfit = [g("t", "Top", "Red", ["Casual"]), g("b", "Bottom", "Blue", ["Casual"]), g("s", "Shoes", "Brown", ["Casual"])];
+  const bag = { ...g("bag", "Accessory", "Brown", ["Classic"]), type: "Handbag" as const, weather: ["Cold" as const] };
+  const o = opts({ occasion: "Everyday", style: "Casual", weather: "Hot" });
+  assert.deepEqual(fillOne([{ outfit }], [bag], o), [["bag"]]);
+  // A bag is for any weather; a winter hat is not.
+  assert.equal(describe([...outfit, bag], o).breakdown[3].weatherCost, 0);
+  assert.deepEqual(fillOne([{ outfit }], [{ ...bag, type: "Hat" }], o), [[]]);
+});
+
+test("the coat, bag and accessories are ranked against each whole look and around chosen pieces", () => {
+  const blue = [g("t", "Top", "Blue", []), g("b", "Bottom", "Gray", []), g("s", "Shoes", "White", [])];
+  const red = [g("t2", "Top", "Red", []), g("b", "Bottom", "Gray", []), g("s", "Shoes", "White", [])];
+  const coats = [g("a-red-coat", "Outerwear", "Red", []), g("b-blue-coat", "Outerwear", "Blue", [])];
+  const bags = [g("a-red-bag", "Accessory", "Red", []), g("b-blue-bag", "Accessory", "Blue", [])];
+  const first = (l: Record<string, string[]>) => [l.Outerwear[0], l.Bag[0]];
+  const places = (coat?: SearchGarment, bag?: SearchGarment) => [{ key: "Outerwear", candidates: coats, pinned: coat }, { key: "Bag", candidates: bags, pinned: bag }];
+  assert.deepEqual(fillPlaces([blue, red], places(), opts()).map(first), [["b-blue-coat", "b-blue-bag"], ["a-red-coat", "a-red-bag"]]);
+  // On neutral clothes the bag follows a coat chosen by hand, and the coat follows a chosen bag.
+  const plain = [g("t3", "Top", "White", []), ...blue.slice(1)];
+  assert.equal(fillPlaces([plain], places(coats[1]), opts())[0].Bag[0], "b-blue-bag");
+  assert.equal(fillPlaces([plain], places(undefined, bags[1]), opts())[0].Outerwear[0], "b-blue-coat");
+  // Choosing a piece does not reorder its own row.
+  assert.deepEqual(fillPlaces([plain], places(coats[1]), opts())[0].Outerwear, fillPlaces([plain], places(), opts())[0].Outerwear);
+});
+
+test("equally good coats are spread over the looks and move on with Regenerate; a better one is not", () => {
+  const looks = ["White", "Black", "Gray"].map((c, i) => ({ outfit: [g(`t${i}`, "Top", c as Color, ["Casual"]), g("b", "Bottom", "Blue", ["Casual"])] }));
+  const coats = ["Black", "Beige", "Gray"].map((c, i) => g(`c${i}`, "Outerwear", c as Color, ["Casual"]));
+  const [a, b] = [0, 1].map((round) => fillOne(looks, coats, opts(), round).map((l) => l[0]));
+  assert.equal(new Set(a).size, 3);
+  a.forEach((id, i) => assert.notEqual(id, b[i]));
+  const warm = coats.map((x, i) => ({ ...x, weather: [i === 1 ? ("Cold" as const) : ("Hot" as const)] }));
+  assert.deepEqual(fillOne(looks, warm, opts({ weather: "Cold" })).map((l) => l[0]), ["c1", "c1", "c1"]);
+  // Looks with the same clothes get different coats.
+  assert.equal(new Set(fillOne([looks[0], looks[0]], warm, opts({ weather: "Cold" })).map((l) => l[0])).size, 2);
+});
+
+test("a coat chosen by hand is the only one the search uses", () => {
+  const items = [...wardrobe, g("red-coat", "Outerwear", "Red", ["Sporty"])];
+  const r = uniformCostSearch(items, opts({ occasion: "Work", outerwear: true, coat: "red-coat" }));
+  assert.ok(r.ok && r.looks.length === 3 && r.looks.every((l) => l.outfit.some((x) => x.id === "red-coat")));
 });
 
 test("a chosen accessory stays out of the search but the looks are ranked around it", () => {
@@ -283,7 +324,7 @@ const hatsFor = (weather: "Hot" | "Cold", hats: SearchGarment[]) => {
   const o = opts({ occasion: "Everyday", weather });
   const r = uniformCostSearch(weatherWardrobe, o);
   assert.ok(r.ok);
-  return { looks: r.looks, hats: accessorize(r.looks, hats, o).map((l) => l[0] ?? null) };
+  return { looks: r.looks, hats: fillOne(r.looks, hats, o).map((l) => l[0] ?? null) };
 };
 
 test("the hat follows the weather in every look, from the tags saved on each hat", () => {
@@ -295,7 +336,7 @@ test("the hat follows the weather in every look, from the tags saved on each hat
   assert.deepEqual(hatsFor("Hot", [beanie]).hats, [null, null, null]);
   // An untagged hat is unknown: it still fits, but one tagged for the weather comes first.
   const plain = tagged(g("a-plain-hat", "Accessory", "Beige", ["Casual"]));
-  const hot = accessorize(hatsFor("Hot", []).looks, [plain, cap], opts({ occasion: "Everyday", weather: "Hot" }));
+  const hot = fillOne(hatsFor("Hot", []).looks, [plain, cap], opts({ occasion: "Everyday", weather: "Hot" }));
   assert.ok(hot.every((l) => l.includes("a-plain-hat") && l.includes("cap")));
   assert.equal(hot[0][0], "cap");
 });
@@ -401,5 +442,5 @@ test("rankOptional lists every candidate, fitting ones first", () => {
   const ids = rankOptional(outfit, cands, o);
   assert.deepEqual([...ids].sort(), ["x", "y", "z"]);
   assert.equal(ids[0], "y");
-  assert.deepEqual(accessorize([{ outfit, breakdown: [], totalCost: 0 }], cands, o)[0], ["y"]);
+  assert.deepEqual(fillOne([{ outfit }], cands, o)[0], ids);
 });
