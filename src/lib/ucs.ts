@@ -112,7 +112,7 @@ export interface TraceEntry {
   order: number; // 1-based removal order from the priority queue
   pieces: string[];
   cost: number;
-  look: number; // 1, 2, 3 for a complete outfit, 0 for a partial one
+  look: number; // 1, 2, 3 for a complete outfit that became that look, 0 otherwise
   frontierSize: number; // queue size right after this removal
 }
 
@@ -201,7 +201,22 @@ export function stepCost(state: SearchGarment[], g: SearchGarment, { occasion, s
 
 const byId = (a: SearchGarment, b: SearchGarment) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export function uniformCostSearch(garments: SearchGarment[], options: SearchOptions, maxLooks = 3): SearchResult {
+/** The pieces that make a look a different outfit: its top and bottom, or its one-piece. Shoes, a coat or an accessory alone do not. */
+const MAIN: ReadonlySet<Category> = new Set<Category>(["Top", "Bottom", "One-piece"]);
+export const mainKey = (outfit: SearchGarment[]) =>
+  outfit
+    .filter((g) => MAIN.has(g.category))
+    .map((g) => g.id)
+    .join("+");
+
+/**
+ * Complete outfits leave the queue cheapest first. A look is kept only if its main garments differ
+ * from every earlier look's, so the looks vary when the wardrobe allows it; an outfit that only
+ * changes the shoes or the coat is kept aside, and fills the remaining looks only when there are not
+ * enough different main garments. `round` (Regenerate) asks for the next `maxLooks` different
+ * outfits, starting again from the cheapest when they run out.
+ */
+export function uniformCostSearch(garments: SearchGarment[], options: SearchOptions, maxLooks = 3, round = 0): SearchResult {
   const order = searchOrder(options);
   const missing = order.filter((c) => !garments.some((g) => g.category === c));
   if (missing.length) return { ok: false, missing };
@@ -215,21 +230,35 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
   let seq = 0;
   const frontier = new PriorityQueue();
   frontier.push({ pieces: [], breakdown: [], cost: 0, seq: seq++ });
-  const trace: TraceEntry[] = [];
-  const looks: Look[] = [];
+  const trace: (TraceEntry & { goal?: Look })[] = [];
+  const varied: Look[] = [];
+  const repeats: Look[] = [];
+  const seen = new Set<string>();
+  const wanted = (round + 1) * maxLooks;
 
-  while (frontier.size > 0 && looks.length < maxLooks) {
+  while (frontier.size > 0 && varied.length < wanted) {
     const node = frontier.pop()!;
     const isGoal = node.pieces.length === order.length;
-    if (isGoal) looks.push({ outfit: node.pieces, breakdown: node.breakdown, totalCost: node.cost });
-    trace.push({
+    const entry: TraceEntry & { goal?: Look } = {
       order: trace.length + 1,
       pieces: node.pieces.map((p) => p.name),
       cost: node.cost,
-      look: isGoal ? looks.length : 0,
+      look: 0,
       frontierSize: frontier.size,
-    });
-    if (isGoal) continue;
+    };
+    trace.push(entry);
+    if (isGoal) {
+      const look: Look = { outfit: node.pieces, breakdown: node.breakdown, totalCost: node.cost };
+      const key = mainKey(node.pieces);
+      if (seen.has(key)) {
+        if (repeats.length < maxLooks) repeats.push(look);
+      } else {
+        seen.add(key);
+        varied.push(look);
+      }
+      entry.goal = look;
+      continue;
+    }
     for (const g of byCategory.get(order[node.pieces.length])!) {
       const b = stepCost(node.pieces, g, options);
       frontier.push({
@@ -240,7 +269,15 @@ export function uniformCostSearch(garments: SearchGarment[], options: SearchOpti
       });
     }
   }
-  return { ok: true, looks, trace, generated: seq };
+
+  // This round's different outfits; if they ran out, start over, and top up with the closest repeats.
+  const pages = Math.max(1, Math.ceil(varied.length / maxLooks));
+  const start = (varied.length >= wanted ? round : round % pages) * maxLooks;
+  const looks = varied.slice(start, start + maxLooks);
+  for (const r of repeats) if (looks.length < maxLooks) looks.push(r);
+  const number = new Map(looks.map((l, i) => [l, i + 1]));
+  const steps = trace.map(({ goal, ...t }) => ({ ...t, look: goal ? (number.get(goal) ?? 0) : 0 }));
+  return { ok: true, looks, trace: steps, generated: seq };
 }
 
 /** Total cost of a complete outfit under the same rules as the search. */

@@ -1052,37 +1052,12 @@ main h2 {
   align-items: flex-start;
   gap: 0.15rem;
 }
-.row-tools select {
-  appearance: none;
-  max-width: 8.5rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2315140f' stroke-width='1.8'/%3E%3C/svg%3E")
-    no-repeat right 0.7rem center / 0.6rem;
-  padding: 0.35rem 1.6rem 0.35rem 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.row-tools .link-btn {
-  padding: 0.25rem 0.75rem;
-  font-size: 0.8rem;
-}
-/* Little room: "All" is in the list right above. */
-.with-coat .row-tools .link-btn,
-.with-side .row-tools .link-btn {
-  display: none;
-}
 .compact .row-tools {
   top: auto;
   bottom: 0.1rem;
   left: 2rem;
   right: 2rem;
   align-items: center;
-}
-.compact .row-tools select {
-  max-width: 100%;
 }
 .with-coat .rows .swipe-row:first-child .row-tools {
   left: auto;
@@ -1445,17 +1420,6 @@ a:focus-visible {
   .row-tools {
     left: 0.6rem;
   }
-  .row-tools select {
-    max-width: 6.9rem;
-    font-size: 0.75rem;
-    padding-left: 0.6rem;
-    background-position: right 0.5rem center;
-    padding-right: 1.3rem;
-  }
-  .row-tools .link-btn {
-    padding-left: 0.5rem;
-    font-size: 0.75rem;
-  }
   .side {
     width: 26%;
     padding-right: 0.4rem;
@@ -1486,12 +1450,6 @@ a:focus-visible {
     left: 0;
     right: 0;
   }
-  .side .row-tools select {
-    font-size: 0.68rem;
-    padding: 0.4rem 0.9rem 0.4rem 0.4rem;
-    background-position: right 0.35rem center;
-    background-size: 0.45rem;
-  }
   .swipe-row.outerwear {
     padding-bottom: 4.2rem;
   }
@@ -1513,20 +1471,11 @@ a:focus-visible {
     right: auto;
     width: 6.3rem;
   }
-  .swipe-row.outerwear .row-tools select {
-    font-size: 0.7rem;
-    padding: 0.35rem 1rem 0.35rem 0.5rem;
-    background-position: right 0.4rem center;
-    background-size: 0.45rem;
-  }
   .with-coat .rows .bottom .row-tools {
     top: calc(145 * var(--u));
   }
   .with-coat .rows .bottom .arrow {
     top: 68%;
-  }
-  .rows .shoes .row-tools select {
-    max-width: 5.3rem;
   }
   .card-name {
     white-space: normal;
@@ -1684,10 +1633,15 @@ a:focus-visible {
   display: flex;
   gap: 0.9rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   list-style: none;
   margin: 0;
   padding: 0 0 0.25rem;
-  scrollbar-width: thin;
+  /* No visible scrollbar: the row is swiped, or scrolled sideways with a trackpad. */
+  scrollbar-width: none;
+}
+.saved-outfits ul::-webkit-scrollbar {
+  display: none;
 }
 .outfit-card {
   flex: 0 0 12rem;

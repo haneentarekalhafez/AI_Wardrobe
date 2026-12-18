@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACCESSORY_CLASH, accessorize, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
+import { ACCESSORY_CLASH, accessorize, mainKey, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
 import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
 import { tryOnPick } from "./tryon.ts";
 
@@ -27,7 +27,10 @@ const ids = (r: { outfit: SearchGarment[] }) => r.outfit.map((x) => x.id);
 
 // Scoring rules written out independently of the implementation. Returns every outfit's cost.
 function bruteForce(items: SearchGarment[], o: SearchOptions) {
-  const costs: number[] = [];
+  return bruteForceOutfits(items, o).map((x) => x.cost);
+}
+function bruteForceOutfits(items: SearchGarment[], o: SearchOptions) {
+  const costs: { cost: number; main: string }[] = [];
   const order = searchOrder(o);
   const walk = (picked: SearchGarment[]) => {
     if (picked.length < order.length) {
@@ -48,10 +51,11 @@ function bruteForce(items: SearchGarment[], o: SearchOptions) {
       }
       for (const y of picked.slice(0, i)) if (x.color !== y.color && !NEUTRALS.has(x.color) && !NEUTRALS.has(y.color)) cost += 1;
     });
-    costs.push(cost);
+    const main = picked.filter((x) => ["Top", "Bottom", "One-piece"].includes(x.category)).map((x) => x.id).join("+");
+    costs.push({ cost, main });
   };
   walk([]);
-  return costs.sort((a, b) => a - b);
+  return costs.sort((a, b) => a.cost - b.cost);
 }
 
 test("priority queue pops by cost, then insertion order", () => {
@@ -168,7 +172,18 @@ test("optimal against brute force on random wardrobes", () => {
     });
     const r = uniformCostSearch(items, o);
     assert.ok(r.ok);
-    assert.deepEqual(r.looks.map((l) => l.totalCost), bruteForce(items, o).slice(0, 3));
+    // Expected: the cheapest outfit of each different main-garment combination, cheapest first;
+    // if there are fewer than three combinations, the cheapest of the other outfits fill up.
+    const all = bruteForceOutfits(items, o), best = new Map<string, number>();
+    for (const x of all) if (!best.has(x.main)) best.set(x.main, x.cost);
+    const firsts = [...best.values()].sort((a, b) => a - b).slice(0, 3);
+    const rest = [...all];
+    for (const c of [...best.values()]) rest.splice(rest.findIndex((x) => x.cost === c), 1);
+    const expected = [...firsts, ...rest.map((x) => x.cost)].slice(0, 3);
+    assert.deepEqual(r.looks.map((l) => l.totalCost).slice(0, firsts.length), firsts);
+    assert.deepEqual([...r.looks.map((l) => l.totalCost)].sort((a, b) => a - b), [...expected].sort((a, b) => a - b));
+    assert.equal(r.looks[0].totalCost, bruteForce(items, o)[0], "the first look is still the optimum");
+    assert.equal(new Set(r.looks.map((l) => mainKey(l.outfit))).size, Math.min(3, best.size));
     for (const l of r.looks) assert.equal(l.totalCost, l.breakdown.reduce((s, b) => s + b.stepCost, 0));
   }
 });
@@ -323,4 +338,39 @@ test("build around an item: every look keeps the fixed piece and the search fill
   assert.ok(uniformCostSearch(wardrobe, opts({ fixed: "red-dress" })).ok);
   const dress = uniformCostSearch(wardrobe, opts({ outfitType: "one-piece", fixed: "red-dress" }));
   assert.ok(dress.ok && dress.looks.every((l) => l.outfit[0].id === "red-dress"));
+});
+
+test("looks vary their main garments; shoes, a coat or an accessory alone is not a new outfit", () => {
+  // One top and one bottom, three shoes: only one outfit, so the other looks may differ in shoes.
+  const few = [g("t", "Top", "White", []), g("b", "Bottom", "Blue", []), g("s1", "Shoes", "Black", []), g("s2", "Shoes", "White", []), g("s3", "Shoes", "Red", [])];
+  const r1 = uniformCostSearch(few, opts());
+  assert.ok(r1.ok && r1.looks.length === 3 && new Set(r1.looks.map((l) => mainKey(l.outfit))).size === 1);
+  // Enough tops and bottoms: every look has a different top or bottom, even though changing shoes would be cheaper.
+  const many = [...few, g("t2", "Top", "Gray", []), g("b2", "Bottom", "Black", [])];
+  const r2 = uniformCostSearch(many, opts({ outerwear: false }));
+  assert.ok(r2.ok);
+  assert.equal(new Set(r2.looks.map((l) => mainKey(l.outfit))).size, 3);
+});
+
+test("Regenerate brings the next different outfits, then starts over", () => {
+  const items = [
+    ...["White", "Gray", "Black"].map((c, i) => g(`t${i}`, "Top", c as Color, ["Casual"])),
+    ...["Blue", "Beige"].map((c, i) => g(`b${i}`, "Bottom", c as Color, ["Casual"])),
+    g("s", "Shoes", "White", ["Casual"]),
+  ];
+  const o = opts({ occasion: "Everyday" });
+  const page = (round: number) => {
+    const r = uniformCostSearch(items, o, 3, round);
+    assert.ok(r.ok);
+    return r.looks.map((l) => mainKey(l.outfit));
+  };
+  const [a, b, c] = [page(0), page(1), page(2)];
+  // 3 tops x 2 bottoms = 6 outfits: two rounds of three, all different, then the first round again.
+  assert.equal(new Set([...a, ...b]).size, 6);
+  assert.deepEqual(c, a);
+  // A fixed piece stays in every look of every round.
+  for (const round of [0, 1]) {
+    const r = uniformCostSearch(items, { ...o, fixed: "t2" }, 3, round);
+    assert.ok(r.ok && r.looks.every((l) => l.outfit.some((x) => x.id === "t2")));
+  }
 });

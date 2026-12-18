@@ -5,19 +5,11 @@ import { SLOT_LABEL, type Slot } from "@/lib/labels";
 import type { Garment } from "@/lib/store";
 import { useObjectUrl } from "@/lib/useObjectUrl";
 
-export interface RowFilter {
-  value: string;
-  label: string;
-}
-
 interface Props {
   slot: Slot;
   items: Garment[];
   selectedId: string | undefined;
   onSelect: (id: string) => void;
-  filters: RowFilter[];
-  filter: string;
-  onFilter: (value: string) => void;
   onAdd: () => void;
   /** Version for pieces beside the outfit: the controls sit under the photo. */
   compact?: boolean;
@@ -36,7 +28,7 @@ function Piece({ garment }: { garment: Garment }) {
 }
 
 /** One garment row: swipe or drag on it, use the arrows, or tap a neighboring piece. */
-export function SwipeRow({ slot, items, selectedId, onSelect, filters, filter, onFilter, onAdd, compact, fixed }: Props) {
+export function SwipeRow({ slot, items, selectedId, onSelect, onAdd, compact, fixed }: Props) {
   const start = useRef<{ x: number; width: number; dragging: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const label = SLOT_LABEL[slot];
@@ -125,28 +117,13 @@ export function SwipeRow({ slot, items, selectedId, onSelect, filters, filter, o
         </svg>
       </button>
 
-      <div className="row-tools">
-        {fixed ? (
+      {fixed && (
+        <div className="row-tools">
           <span className="badge" title="You are building around this piece: it stays in every look">
             Fixed
           </span>
-        ) : (
-          <>
-            <select aria-label={`Show ${label.one} choices`} value={filter} onChange={(e) => onFilter(e.target.value)}>
-              {filters.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-            {filter === "best" && (
-              <button type="button" className="link-btn" onClick={() => onFilter("all")}>
-                Browse all
-              </button>
-            )}
-          </>
-        )}
-      </div>
+        </div>
+      )}
       <span className="sr-only" aria-live="polite">
         {active.name}, {index + 1} of {items.length}
       </span>
