@@ -3,31 +3,14 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 
 export interface SwipeHintHandle {
-  /** Shows the hint beside the piece with the most room. True once it was shown, now or before in this browser. */
+  /** The screen was opened: the hint may show once. */
+  opened: () => void;
+  /** Shows the hint beside the piece with the most room. True once it was shown, or is not needed, since opening. */
   introduce: () => boolean;
   /** The hint goes at once. */
   dismiss: () => void;
-  /** The user swiped: the hint goes, and is not needed later either. */
+  /** The user swiped: the hint goes, and is not needed until the screen is opened again. */
   swiped: () => void;
-}
-
-/** Remembered in this browser once the hint was shown. */
-const KEY = "wardrobe-swipe-hint-shown";
-let shownHere = false;
-function wasShown() {
-  try {
-    return shownHere || localStorage.getItem(KEY) === "1";
-  } catch {
-    return shownHere;
-  }
-}
-function rememberShown() {
-  shownHere = true;
-  try {
-    localStorage.setItem(KEY, "1");
-  } catch {
-    // Storage is blocked: remembered until the page closes.
-  }
 }
 
 interface Box {
@@ -84,18 +67,22 @@ function spotFor(body: HTMLElement, track: HTMLElement, w: number, h: number) {
 }
 
 /**
- * A small hand beside one piece that glides sideways once and fades away, the first time an outfit
- * with alternatives is in view. It only demonstrates: the piece stays, and no gesture is taken.
+ * A small hand beside one piece that glides sideways once and fades away, once each time
+ * the screen is opened, when an outfit with alternatives is in view. It only demonstrates: the piece stays, and no gesture is taken.
  */
 export function SwipeHint({ ref }: { ref?: Ref<SwipeHintHandle> }) {
   const el = useRef<HTMLDivElement>(null);
   const home = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState<{ track: HTMLElement; touch: boolean } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const done = useRef(false);
 
   useImperativeHandle(ref, () => ({
+    opened: () => {
+      done.current = false;
+    },
     introduce() {
-      if (wasShown()) return true;
+      if (done.current) return true;
       const body = home.current?.parentElement;
       if (!body) return false;
       const spots = [...body.querySelectorAll<HTMLElement>(".swipe-track[data-more]")].flatMap((track) => {
@@ -103,7 +90,8 @@ export function SwipeHint({ ref }: { ref?: Ref<SwipeHintHandle> }) {
         return spot && spot.inView > 0.9 ? [{ track, cost: spot.cost }] : [];
       });
       if (!spots.length) return false;
-      rememberShown();
+      done.current = true;
+      setLeaving(false);
       setShown({
         track: spots.reduce((a, b) => (b.cost < a.cost ? b : a)).track,
         touch: window.matchMedia("(hover: none)").matches,
@@ -113,7 +101,7 @@ export function SwipeHint({ ref }: { ref?: Ref<SwipeHintHandle> }) {
     dismiss: () => setShown(null),
     swiped() {
       setShown(null);
-      rememberShown();
+      done.current = true;
     },
   }));
   useLayoutEffect(() => {

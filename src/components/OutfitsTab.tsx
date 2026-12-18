@@ -323,8 +323,11 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   const worn: PieceKey[] = [...rows, ...coat, ...side].filter((s) => pieceIn(s));
   const pieces = worn.map(pieceIn).filter((g): g is Garment => !!g);
 
-  // The first time an outfit with alternatives is in view (on a phone the preview is further down), and
-  // its photos are loaded, the swipe hint shows. Once per browser.
+  // Each time this screen is opened, the swipe hint shows once: as soon as an outfit with alternatives
+  // is in view (on a phone the preview is further down) and its photos are loaded.
+  useEffect(() => {
+    if (active) hint.current?.opened();
+  }, [active]);
   const ready = active && rows.every(corePiece);
   useEffect(() => {
     if (!ready) return;
