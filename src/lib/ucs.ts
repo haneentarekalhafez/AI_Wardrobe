@@ -339,6 +339,20 @@ export function accessorize(looks: Look[], candidates: SearchGarment[], p: Scori
   });
 }
 
+/**
+ * Every candidate for an optional place (a bag or one accessory type), best first, so swiping
+ * reaches all of them: pieces that fit the look come first (cheapest, then tagged for the weather),
+ * then the others by the same cost. Nothing is left out for being a weak match.
+ */
+export function rankOptional(outfit: SearchGarment[], candidates: SearchGarment[], p: Scoring): string[] {
+  const unknown = (g: SearchGarment) => (p.weather && g.weather?.includes(p.weather) ? 0 : 1);
+  return [...candidates]
+    .sort(byId)
+    .map((g) => ({ g, b: stepCost(outfit, g, p) }))
+    .sort((x, y) => Number(!fitsLook(x.b)) - Number(!fitsLook(y.b)) || x.b.stepCost - y.b.stepCost || unknown(x.g) - unknown(y.g))
+    .map((x) => x.g.id);
+}
+
 const list = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 

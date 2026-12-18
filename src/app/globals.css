@@ -886,6 +886,13 @@ main h2 {
 .extra-empty p {
   margin: 0;
 }
+/* + Add item and Choose one: two small buttons of the same kind, one above the other. */
+.extra-empty .btn {
+  width: min(100%, 9rem);
+  min-height: 2.1rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
+}
 
 /* Each row is as tall as its active piece, so the stack stays one outfit. */
 .swipe-row {
@@ -922,21 +929,25 @@ main h2 {
 .swipe-row.compact.fixed {
   padding-bottom: 2rem;
 }
-/* The layer: shoulder height, beside the top and tucked a little behind it. */
+/* The layer: from the shoulders to below the hips, beside the top and tucked behind it, so it
+   reads as outerwear. The photo keeps its proportions (contain), on a computer and a phone. */
 .swipe-row.compact.outerwear {
-  --h: calc(275 * var(--u));
-  --step: 88%;
+  --h: calc(345 * var(--u));
+  --step: 100%;
   container-type: normal;
   position: absolute;
   top: 0.75rem;
-  right: calc(50% + 70 * var(--u));
-  width: min(205 * var(--u), 50% - 70 * var(--u) - 4px);
+  right: calc(50% + 45 * var(--u));
+  width: min(265 * var(--u), 50% - 45 * var(--u) - 2px);
 }
-/* The current coat sits against the top; the one before it peeks in on the left. */
 .swipe-row.outerwear .swipe-item {
-  left: 60%;
-  width: 80%;
+  width: 100%;
   justify-content: flex-end;
+}
+/* The coat before it peeks in on the left; the next one would sit behind the top. */
+.swipe-row.outerwear .swipe-track {
+  overflow: visible;
+  clip-path: inset(0 0 0 -28%);
 }
 .swipe-row.outerwear .swipe-item.peek.after {
   opacity: 0;

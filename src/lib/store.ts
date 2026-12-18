@@ -74,6 +74,8 @@ export interface OutfitState {
    * accessory type added, "auto" or the id of the piece chosen. (Earlier: one "Extra" entry.)
    */
   extras?: Partial<Record<PieceKey, string>>;
+  /** Bags and accessories that came with an opened saved outfit, not chosen by swiping: automatic again on the next suggestion. */
+  fromSaved?: Partial<Record<PieceKey, string>>;
   /** The suggestion being browsed. Suggestions are deterministic, so the inputs are enough. */
   /**
    * `round` counts Regenerate presses, which change the bag and accessory; `shown` lists the

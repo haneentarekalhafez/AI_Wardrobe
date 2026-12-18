@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACCESSORY_CLASH, accessorize, mainKey, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
+import { ACCESSORY_CLASH, accessorize, mainKey, rankOptional, bestSwaps, explain, outfitCost, PriorityQueue, searchOrder, summarize, uniformCostSearch, type SearchGarment, type SearchOptions } from "./ucs.ts";
 import { COLORS, FORMALITIES, NEUTRALS, OCCASIONS, OCCASION_FORMALITY, OCCASION_STYLES, STYLES, WEATHERS, type Category, type Color, type Style } from "./labels.ts";
 import { tryOnPick } from "./tryon.ts";
 
@@ -392,4 +392,14 @@ test("building around a one-piece varies the shoes and coat instead", () => {
   assert.ok(r.ok);
   assert.ok(r.looks.every((l) => l.outfit.some((x) => x.id === "d")));
   assert.equal(new Set(r.looks.map((l) => l.outfit.find((x) => x.category === "Shoes")!.id)).size, 3);
+});
+
+test("rankOptional lists every candidate, fitting ones first", () => {
+  const outfit = [g("t", "Top", "Blue", ["Casual"]), g("b", "Bottom", "Red", ["Casual"])];
+  const cands = [g("x", "Accessory", "Green", ["Formal"]), g("y", "Accessory", "Black", ["Casual"]), g("z", "Accessory", "Yellow", ["Casual"])];
+  const o = opts({ occasion: "Everyday" });
+  const ids = rankOptional(outfit, cands, o);
+  assert.deepEqual([...ids].sort(), ["x", "y", "z"]);
+  assert.equal(ids[0], "y");
+  assert.deepEqual(accessorize([{ outfit, breakdown: [], totalCost: 0 }], cands, o)[0], ["y"]);
 });
