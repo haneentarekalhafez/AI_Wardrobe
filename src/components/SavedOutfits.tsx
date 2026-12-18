@@ -31,6 +31,13 @@ export function SavedOutfits({ looks, garments, onOpen, onRename, onDelete }: Pr
         .sort(([a], [b]) => rank(a) - rank(b))
         .flatMap(([, id]) => garments.find((g) => g.id === id) ?? []),
     }))
+    // The clothes are shown large, with the bag and accessories in smaller places beside them.
+    .map(({ look, items }) => ({
+      look,
+      items,
+      clothes: items.filter((g) => g.category !== "Accessory"),
+      extras: items.filter((g) => g.category === "Accessory"),
+    }))
     .filter((c) => c.items.length);
   if (!cards.length) return null;
 
@@ -46,14 +53,25 @@ export function SavedOutfits({ looks, garments, onOpen, onRename, onDelete }: Pr
         Saved outfits <span className="count">{cards.length}</span>
       </h3>
       <ul>
-        {cards.map(({ look, items }) => {
+        {cards.map(({ look, clothes, extras }) => {
           const name = outfitName(look, looks);
           return (
-            <li key={look.id} className="outfit-card">
+            <li key={look.id} className={`outfit-card look-card ${extras.length > 3 ? "wide-extras" : extras.length ? "has-extras" : ""}`}>
               <button type="button" className="outfit-collage" onClick={() => onOpen(look)} aria-label={`Open ${name}`}>
-                {items.slice(0, 4).map((g) => (
-                  <GarmentThumb key={g.id} garment={g} />
-                ))}
+                {clothes.length > 0 && (
+                  <span className={`collage-clothes n${clothes.length}`}>
+                    {clothes.map((g) => (
+                      <GarmentThumb key={g.id} garment={g} className={g.category === "Bottom" || g.category === "One-piece" ? "long" : ""} />
+                    ))}
+                  </span>
+                )}
+                {extras.length > 0 && (
+                  <span className="collage-extras">
+                    {extras.map((g) => (
+                      <GarmentThumb key={g.id} garment={g} />
+                    ))}
+                  </span>
+                )}
               </button>
               <div className="card-body">
                 {renaming?.id === look.id ? (

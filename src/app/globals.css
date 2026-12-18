@@ -696,8 +696,7 @@ main h2 {
   grid-area: canvas;
   background: var(--paper);
   border-radius: 24px;
-  overflow: hidden;
-  scroll-margin-top: 4.4rem; /* below the sticky header */
+  overflow: clip; /* not hidden, so the look buttons can stick */
 }
 .pref-grid {
   display: grid;
@@ -799,6 +798,11 @@ main h2 {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.75rem 1.25rem 0.5rem;
+  /* The look buttons stay in reach below the site header when the preview is scrolled. */
+  position: sticky;
+  top: 3.9rem;
+  z-index: 4;
+  background: var(--paper);
 }
 .look-title,
 .look-nav strong {
@@ -830,9 +834,10 @@ main h2 {
 }
 /* The rows keep the full width, so adding a layer or a bag never moves the outfit itself.
    --u scales every piece: top, bottom and shoes are 734 units tall, which fill the screen between
-   the look buttons and the + Add Item bar (15rem: header, spacing, look buttons and that bar). */
+   the look buttons and the + Add Item bar (15rem: header, spacing, look buttons and that bar).
+   Below 0.72px the clothes would get too small to judge, so a short screen scrolls a little. */
 .canvas-body {
-  --u: clamp(0.5px, (100svh - 15rem) / 734, 1px);
+  --u: clamp(0.72px, (100svh - 15rem) / 734, 1px);
   position: relative;
   display: grid;
   align-items: start;
@@ -849,16 +854,12 @@ main h2 {
   z-index: 1;
 }
 .side {
-  /* Two columns right of the outfit: hat, jewelry and belt next to it, scarf and bag outside them.
-     Places keep their height on the body whether or not the others are on. */
+  /* Two columns of equal places right next to the outfit: hat, jewelry and belt, then scarf (twice
+     as tall) and bag. Places keep their height on the body whether or not the others are on. */
   z-index: 2;
   display: grid;
-  grid-template-columns: calc(50% + 145 * var(--u)) minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows:
-    minmax(calc(135 * var(--u)), auto) minmax(calc(115 * var(--u)), auto) minmax(calc(110 * var(--u)), auto)
-    minmax(calc(150 * var(--u)), auto);
-  gap: 0 0.5rem;
-  padding-right: 0.75rem;
+  grid-template-columns: calc(50% + 135 * var(--u)) repeat(2, minmax(0, calc(150 * var(--u))));
+  grid-template-rows: repeat(3, minmax(calc(125 * var(--u)), auto));
   pointer-events: none;
 }
 .side > * {
@@ -877,7 +878,7 @@ main h2 {
   grid-area: 1 / 3 / 3;
 }
 .side > [data-slot="Bag"] {
-  grid-area: 3 / 3 / 5;
+  grid-area: 3 / 3;
 }
 .canvas-foot {
   display: flex;
@@ -948,18 +949,19 @@ main h2 {
 /* Beside the outfit: the neighboring pieces show as slivers at the edges. */
 .swipe-row.compact {
   --h: auto; /* as tall as its place */
-  --step: 78cqw;
+  --step: 82cqw;
 }
-/* The layer: from the shoulders to below the hips, beside the top and tucked behind it, so it
-   reads as outerwear. The photo keeps its proportions (contain), on a computer and a phone. */
+/* The layer: from the shoulders to below the hips, beside the top with only its edge tucked behind
+   it, so a long coat is seen whole. The photo keeps its proportions (contain), on a computer and a phone. */
 .swipe-row.compact.outerwear {
   --h: calc(345 * var(--u));
-  --step: 100%;
+  --step: 88%;
   container-type: normal;
   position: absolute;
   top: 0.25rem;
-  right: calc(50% + 45 * var(--u));
-  width: min(265 * var(--u), 50% - 45 * var(--u) - 2px);
+  right: calc(50% + var(--beside));
+  width: min(265 * var(--u), 50% - var(--beside) - 4px);
+  --beside: calc(105 * var(--u));
 }
 .swipe-row.outerwear .swipe-item {
   width: 100%;
@@ -968,7 +970,7 @@ main h2 {
 /* The coat before it peeks in on the left; the next one would sit behind the top. */
 .swipe-row.outerwear .swipe-track {
   overflow: visible;
-  clip-path: inset(0 0 0 -28%);
+  clip-path: inset(0 0 0 -100%); /* one whole neighbor, not a cut-off part of it */
 }
 .swipe-row.outerwear .swipe-item.peek.after {
   opacity: 0;
@@ -987,12 +989,11 @@ main h2 {
 /* A narrow preview (a phone or small tablet): one column at the right, and the bag at the left, below the layer. */
 @container outfit (max-width: 600px) {
   .side {
-    grid-template-columns: calc(50% - 105 * var(--u)) calc(225 * var(--u)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) calc(215 * var(--u)) minmax(0, 1fr);
     grid-template-rows:
-      minmax(calc(100 * var(--u)), auto) minmax(calc(110 * var(--u)), auto) minmax(calc(100 * var(--u)), auto)
-      minmax(calc(105 * var(--u)), auto) minmax(calc(130 * var(--u)), auto);
-    column-gap: 0;
-    padding-inline: 0.4rem;
+      minmax(calc(95 * var(--u)), auto) minmax(calc(150 * var(--u)), auto) minmax(calc(90 * var(--u)), auto)
+      minmax(calc(25 * var(--u)), auto) minmax(calc(80 * var(--u)), auto) minmax(calc(40 * var(--u)), auto);
+    padding-inline: 0.3rem;
   }
   .side > [data-slot="Extra:Hat"] {
     grid-area: 1 / 3;
@@ -1004,11 +1005,13 @@ main h2 {
     grid-area: 3 / 3;
   }
   .side > [data-slot="Extra:Belt"] {
-    grid-area: 4 / 3;
+    grid-area: 4 / 3 / 6;
   }
   .side > [data-slot="Bag"] {
-    grid-area: 4 / 1 / 6;
-    margin-top: calc(45 * var(--u));
+    grid-area: 5 / 1 / 7;
+  }
+  .swipe-row.compact.outerwear {
+    --beside: calc(85 * var(--u));
   }
 }
 /* Controls and neighbors make room on the side that is taken. */
@@ -1024,8 +1027,8 @@ main h2 {
   touch-action: pan-y;
   user-select: none;
 }
-.compact .swipe-track {
-  inset-block: 0.2rem;
+.compact:not(.outerwear) .swipe-track {
+  inset-block: 0.35rem;
 }
 .compact.fixed .swipe-track {
   bottom: 1.5rem;
@@ -1052,7 +1055,7 @@ main h2 {
     opacity 0.28s;
 }
 .compact .swipe-item {
-  width: 74cqw;
+  width: 78cqw;
 }
 .compact .swipe-item.peek.after {
   justify-content: flex-start;
@@ -1442,11 +1445,11 @@ a:focus-visible {
   .canvas {
     margin-inline: -1rem;
     border-radius: 0;
-    scroll-margin-top: 5.9rem;
   }
   .canvas-head {
     padding: 0.75rem 0.75rem 0.25rem;
     gap: 0.4rem;
+    top: 5.2rem;
   }
   .look-nav {
     gap: 0.25rem;
@@ -1461,7 +1464,7 @@ a:focus-visible {
   }
   .canvas-body {
     /* Below the taller phone header; a short phone scrolls a little rather than shrinking further. */
-    --u: clamp(0.68px, (100svh - 14.5rem) / 734, 0.85px);
+    --u: clamp(0.76px, (100svh - 14.5rem) / 734, 0.88px);
   }
   .swipe-row {
     --step: 60cqw;
@@ -1470,10 +1473,10 @@ a:focus-visible {
     width: 56cqw;
   }
   .swipe-row.compact {
-    --step: 78cqw;
+    --step: 88cqw;
   }
   .compact .swipe-item {
-    width: 74cqw;
+    width: 86cqw;
   }
   .arrow {
     width: 2.4rem;
@@ -1661,24 +1664,66 @@ a:focus-visible {
   flex: 0 0 12rem;
   min-width: 0;
 }
+.look-card.has-extras {
+  flex-basis: 16rem;
+}
+.look-card.wide-extras {
+  flex-basis: 20rem;
+}
+/* Every saved piece: the clothes large, the bag and accessories smaller beside them. The card
+   gets wider for more pieces, so the photos stay readable. */
 .outfit-collage {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
+  display: flex;
+  gap: 0.4rem;
   width: 100%;
-  aspect-ratio: 1;
+  height: 13rem;
   border: 0;
   border-radius: 18px;
   background: var(--tile);
-  padding: 0.4rem;
+  padding: 0.6rem;
   overflow: hidden;
   cursor: pointer;
 }
+.collage-clothes,
+.collage-extras {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.3rem;
+  min-width: 0;
+  height: 100%;
+}
+.collage-clothes {
+  flex: 1;
+}
+.collage-clothes:not(.n1) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Three pieces: the trousers or dress take the full height, next to the other two. */
+.collage-clothes.n3 .long {
+  grid-row: span 2;
+}
+.collage-extras {
+  flex: 0 0 4rem;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+.wide-extras .collage-extras {
+  flex-basis: 8rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .outfit-collage .thumb {
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 8px;
   background: none;
 }
-.outfit-collage .thumb.cutout img {
-  padding: 4%;
+.outfit-collage .thumb img {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  object-fit: contain;
 }
 .outfit-card .rename {
   flex: 1;
@@ -1766,6 +1811,21 @@ a:focus-visible {
   }
   .outfit-card {
     flex-basis: 9.5rem;
+  }
+  .look-card.has-extras {
+    flex-basis: 13.5rem;
+  }
+  .look-card.wide-extras {
+    flex-basis: 17rem;
+  }
+  .outfit-collage {
+    height: 11.5rem;
+  }
+  .collage-extras {
+    flex-basis: 3.6rem;
+  }
+  .wide-extras .collage-extras {
+    flex-basis: 7.2rem;
   }
 }
 

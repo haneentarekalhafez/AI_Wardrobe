@@ -194,7 +194,6 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
   // Choosing the item to build around: shown until one is chosen, and again for Replace.
   const [choosing, setChoosing] = useState(false);
   const [pickFilter, setPickFilter] = useState<Category | null>(null);
-  const canvas = useRef<HTMLElement>(null);
 
   // Keeps the outfit and preferences, so they can be continued later or on another device.
   const progress = JSON.stringify({
@@ -322,14 +321,6 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
     setBest(bestFor(outfit, garments, options));
     setOutfitType(options.outfitType);
     setLookIndex(i);
-  }
-
-  /** Shows another look, with the whole preview in view: it only scrolls when part of it is cut off. */
-  function switchLook(i: number) {
-    showLook(run!, i);
-    const outfit = canvas.current?.querySelector(".rows")?.getBoundingClientRect();
-    const bar = document.querySelector(".add-bar")?.getBoundingClientRect().top ?? window.innerHeight;
-    if (outfit && outfit.bottom > bar) canvas.current!.scrollIntoView({ block: "start" });
   }
 
   // Unchanged preferences and wardrobe: the next looks. Turning a coat, bag or accessory on or off keeps this.
@@ -596,7 +587,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
         )}
       </section>
 
-      <section className="canvas" ref={canvas} aria-label="Your outfit">
+      <section className="canvas" aria-label="Your outfit">
         <div className="canvas-head">
           {look && run ? (
             <div className="look-nav" role="group" aria-label="Suggested looks">
@@ -604,7 +595,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
                 type="button"
                 aria-label="Previous look"
                 disabled={lookIndex === 0}
-                onClick={() => switchLook(lookIndex - 1)}
+                onClick={() => showLook(run, lookIndex - 1)}
               >
                 ‹
               </button>
@@ -615,7 +606,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
                 type="button"
                 aria-label="Next look"
                 disabled={lookIndex === looks.length - 1}
-                onClick={() => switchLook(lookIndex + 1)}
+                onClick={() => showLook(run, lookIndex + 1)}
               >
                 ›
               </button>
@@ -641,7 +632,7 @@ export function OutfitsTab({ garments, store, initial, savedLooks, onSaveLook, r
           </div>
         </div>
 
-        {/* The outfit stands on the center line. A layer goes left, behind the top. Each extra
+        {/* The outfit stands on the center line. A layer goes left, beside the top. Each extra
             has its own place beside it: hat and scarf at the head, jewelry at the neckline, belt at the waist. */}
         <div className={`canvas-body ${coat.length ? "with-coat" : ""} ${side.length ? "with-side" : ""}`}>
           <div className="rows">{rows.map((s) => row(s))}</div>
