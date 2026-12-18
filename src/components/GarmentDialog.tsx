@@ -12,6 +12,7 @@ import {
   TYPE_TO_CATEGORY,
   WEATHERS,
   typeLabel,
+  currentType,
   typesFor,
   type Category,
   type Formality,
@@ -68,7 +69,7 @@ export function GarmentDialog({ editing, store, onClose, onSave, onLateCutout }:
     values: editing
       ? {
           category: editing.category,
-          type: editing.type,
+          type: currentType(editing.type),
           color: editing.color,
           pattern: editing.pattern,
           styles: editing.styles,

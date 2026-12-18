@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -25,6 +25,60 @@ interface Props {
   onAdd: () => void;
   onEdit: (g: Garment) => void;
   onDelete: (g: Garment) => void;
+}
+
+/**
+ * One category's clothes in a single row that scrolls sideways: swipe on a phone, arrows on a
+ * computer. Cards are sized so the next one peeks in when there are more.
+ */
+function ClosetRow({ label, children }: { label: string; children: ReactNode }) {
+  const track = useRef<HTMLUListElement>(null);
+  const [ends, setEnds] = useState({ start: true, end: true });
+
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const update = () =>
+      setEnds({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const resized = new ResizeObserver(update);
+    resized.observe(el);
+    for (const c of el.children) resized.observe(c);
+    return () => {
+      el.removeEventListener("scroll", update);
+      resized.disconnect();
+    };
+  }, [children]);
+
+  const scroll = (dir: 1 | -1) => {
+    const el = track.current;
+    if (!el) return;
+    // About one view at a time, so the card at the edge stays in sight.
+    el.scrollBy({ left: dir * Math.max(el.clientWidth * 0.8, 200), behavior: "smooth" });
+  };
+
+  return (
+    <div className="closet-row">
+      <ul className="grid" ref={track} aria-label={label}>
+        {children}
+      </ul>
+      {!(ends.start && ends.end) && (
+        <>
+          <button type="button" className="arrow prev closet-arrow" onClick={() => scroll(-1)} disabled={ends.start} aria-label={`Scroll ${label} left`}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <button type="button" className="arrow next closet-arrow" onClick={() => scroll(1)} disabled={ends.end} aria-label={`Scroll ${label} right`}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onAdd, onEdit, onDelete }: Props) {
@@ -147,7 +201,7 @@ export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onAdd,
               {CATEGORY_LABEL[c]} <span className="count">{items.length}</span>
             </h3>
           )}
-          <ul className="grid">
+          <ClosetRow label={CATEGORY_LABEL[c]}>
             {items.map((g) => (
               <li key={g.id} className="card">
                 <button type="button" className="card-photo" onClick={() => onEdit(g)} aria-label={`Open ${g.name}`}>
@@ -174,7 +228,7 @@ export function WardrobeTab({ garments, loadError, savedOutfits, onRetry, onAdd,
                 </div>
               </li>
             ))}
-          </ul>
+          </ClosetRow>
         </section>
       ))}
     </div>

@@ -57,24 +57,39 @@ export const GARMENT_TYPES = {
   Tote: { category: "Accessory", prompts: ["a photo of a tote bag"] },
   Backpack: { category: "Accessory", prompts: ["a photo of a backpack"] },
   Belt: { category: "Accessory", prompts: ["a photo of a belt", "a photo of a leather belt with a buckle"] },
-  Scarf: { category: "Accessory", prompts: ["a photo of a scarf", "a photo of a long knitted scarf", "a photo of a silk scarf"] },
+  // One type for scarves, hijabs and headscarves, shown as "Scarf / Hijab". Its prompts cover all
+  // three, and it scores its best-matching prompt, since a photo shows only one of them.
+  Scarf: {
+    category: "Accessory",
+    anyOf: true,
+    prompts: ["a photo of a scarf", "a photo of a hijab", "a photo of a headscarf", "a photo of a neck scarf", "a photo of a silk scarf"],
+  },
   Hat: { category: "Accessory", prompts: ["a photo of a hat", "a photo of a baseball cap", "a photo of a knitted beanie"] },
   Jewelry: { category: "Accessory", prompts: ["a photo of jewelry"] },
-} as const satisfies Record<string, { category: Category; prompts: readonly string[] }>;
+} as const satisfies Record<string, { category: Category; prompts: readonly string[]; anyOf?: boolean }>;
 
 export type GarmentType = keyof typeof GARMENT_TYPES;
 export const TYPES = Object.keys(GARMENT_TYPES) as GarmentType[];
 export const TYPE_TO_CATEGORY = Object.fromEntries(TYPES.map((t) => [t, GARMENT_TYPES[t].category])) as Record<GarmentType, Category>;
 
 /** Types offered by earlier versions. Saved garments keep them until the user edits them. */
-export type LegacyType = "Button-down shirt" | "Boots" | "Bag";
+export type LegacyType = "Button-down shirt" | "Boots" | "Bag" | "Hijab";
 export type SavedType = GarmentType | LegacyType;
 
 /** Text shown for a type in forms. */
-export const typeLabel = (t: SavedType) => (t === "Shirt" ? "Shirt or button-down" : t === "Hat" ? "Hat, cap or beanie" : t);
+const TYPE_LABELS: Partial<Record<SavedType, string>> = {
+  Shirt: "Shirt or button-down",
+  Hat: "Hat, cap or beanie",
+  Scarf: "Scarf / Hijab",
+  Hijab: "Scarf / Hijab",
+};
+export const typeLabel = (t: SavedType) => TYPE_LABELS[t] ?? t;
 
 /** Filters treat an older type name as its current equivalent. */
-export const typeGroup = (t: SavedType): SavedType => (t === "Button-down shirt" ? "Shirt" : t);
+const GROUPS: Partial<Record<SavedType, SavedType>> = { "Button-down shirt": "Shirt", Hijab: "Scarf" };
+export const typeGroup = (t: SavedType): SavedType => GROUPS[t] ?? t;
+/** A saved type to show in the form: an older name that is now part of another type takes that type. */
+export const currentType = (t: SavedType): SavedType => (t === "Hijab" ? "Scarf" : t);
 
 const PLURALS: Partial<Record<SavedType, string>> = {
   Coat: "Coats",
@@ -83,7 +98,7 @@ const PLURALS: Partial<Record<SavedType, string>> = {
   "Casual dress": "Casual dresses",
   "Midi dress": "Midi dresses",
   "Evening dress": "Evening dresses",
-  Scarf: "Scarves",
+  Scarf: "Scarf / Hijab",
 };
 export const typePlural = (t: SavedType) => PLURALS[t] ?? (/s$|Jewelry/.test(t) ? t : `${t}s`);
 

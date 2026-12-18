@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applySuggestion, changeCategory, clearUntouched, EMPTY_FORM, withTypeDefaults, type Field, type Suggestion } from "./formLogic.ts";
-import { CATEGORIES, GARMENT_TYPES, OCCASION_STYLES, STYLES, TYPES, TYPE_TO_CATEGORY, slotOf, typeGroup, typePlural, typesFor } from "./labels.ts";
+import { CATEGORIES, GARMENT_TYPES, OCCASION_STYLES, STYLES, TYPES, TYPE_TO_CATEGORY, currentType, slotOf, typeGroup, typeLabel, typePlural, typesFor } from "./labels.ts";
 import { rankTypes, typeChoices, typePrompts } from "./typeRanking.ts";
 import { PATTERN_PROMPTS, WEATHER_EVIDENCE, patternPrompts, rankPattern, rankWeather, weatherPrompts } from "./attributeRanking.ts";
 
@@ -124,7 +124,7 @@ test("older type names keep working in filters and outfit slots", () => {
   assert.equal(slotOf({ category: "Accessory", type: "Bag" }), "Bag");
   assert.equal(slotOf({ category: "Accessory", type: "Hat" }), "Extra");
   assert.equal(slotOf({ category: "Top", type: "Blazer" }), "Top");
-  assert.deepEqual((["Shirt", "Scarf", "Jeans", "Casual dress", "Jewelry"] as const).map(typePlural), ["Shirts", "Scarves", "Jeans", "Casual dresses", "Jewelry"]);
+  assert.deepEqual((["Shirt", "Scarf", "Jeans", "Casual dress", "Jewelry"] as const).map(typePlural), ["Shirts", "Scarf / Hijab", "Jeans", "Casual dresses", "Jewelry"]);
 });
 
 test("saved items with an older type or category stay selectable", () => {
@@ -163,4 +163,29 @@ test("types of every category compete, and the type brings its category", () => 
   assert.deepEqual([knit.type, knit.category], [null, "Top"]);
   const mixed = rankTypes(close("a photo of a knitted sweater", "a photo of a handbag"));
   assert.deepEqual([mixed.type, mixed.category], [null, null]);
+});
+
+test("Scarf / Hijab: one accessory type for scarves, hijabs and headscarves", () => {
+  assert.equal(TYPE_TO_CATEGORY.Scarf, "Accessory");
+  assert.equal(typeLabel("Scarf"), "Scarf / Hijab");
+  assert.equal(typePlural("Scarf"), "Scarf / Hijab");
+  assert.equal(slotOf({ category: "Accessory", type: "Scarf" }), "Extra");
+  assert.ok(!(TYPES as readonly string[]).includes("Hijab"), "no separate Hijab type");
+  // Items saved as Hijab share the filter, the slot and the label, and open in the form as Scarf / Hijab.
+  assert.equal(typeGroup("Hijab"), "Scarf");
+  assert.equal(typeLabel("Hijab"), "Scarf / Hijab");
+  assert.equal(slotOf({ category: "Accessory", type: "Hijab" }), "Extra");
+  assert.equal(currentType("Hijab"), "Scarf");
+  assert.equal(currentType("Button-down shirt"), "Button-down shirt");
+  // The model recognizes each of them as this type.
+  const only = (prompt: string) => (p: string) => (p === prompt ? 0.9 : 0.1 / (typePrompts().length - 1));
+  for (const prompt of ["a photo of a hijab", "a photo of a headscarf", "a photo of a neck scarf", "a photo of a scarf"]) {
+    const g = rankTypes(only(prompt));
+    assert.deepEqual([g.type, g.category], ["Scarf", "Accessory"], prompt);
+  }
+  // Unsure but leading: Accessories, with Scarf / Hijab offered first.
+  const unsure = rankTypes((p) => (p === "a photo of a hijab" ? 0.3 : p === "a photo of a hoodie" ? 0.25 : 0.45 / (typePrompts().length - 2)));
+  assert.equal(unsure.type, null);
+  assert.equal(unsure.category, "Accessory");
+  assert.equal(typeChoices(unsure.ranked, "Accessory")[0], "Scarf");
 });

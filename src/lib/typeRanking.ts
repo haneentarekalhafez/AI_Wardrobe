@@ -15,6 +15,8 @@ export interface Ranked<T extends string> {
 export const TYPE_SURE = 0.5;
 /** When the type is unsure, its category is still filled in if the category has this share. */
 export const CATEGORY_SURE = 0.8;
+/** An unsure Scarf / Hijab that leads with this share still fills in Accessories, to confirm the type there. */
+export const SCARF_LEADS = 0.2;
 
 export interface TypeGuess {
   /** Best first; scores add up to 1. */
@@ -28,11 +30,15 @@ export interface TypeGuess {
 /** All the prompts to score, in a fixed order. */
 export const typePrompts = (): string[] => TYPES.flatMap((t) => GARMENT_TYPES[t].prompts);
 
-/** `score` gives CLIP's probability for one prompt. A type scores the average of its prompts. */
+/**
+ * `score` gives CLIP's probability for one prompt. A type scores the average of its prompts, or
+ * its best one for a type that joins different-looking things (Scarf / Hijab).
+ */
 export function rankTypes(score: (prompt: string) => number): TypeGuess {
   const raw = TYPES.map((t) => {
-    const ps = GARMENT_TYPES[t].prompts;
-    return { label: t, score: ps.reduce((s, p) => s + score(p), 0) / ps.length };
+    const def: { prompts: readonly string[]; anyOf?: boolean } = GARMENT_TYPES[t];
+    const s = def.prompts.map(score);
+    return { label: t, score: def.anyOf ? Math.max(...s) : s.reduce((a, b) => a + b, 0) / s.length };
   });
   const total = raw.reduce((s, r) => s + r.score, 0) || 1;
   const ranked = raw.map((r) => ({ label: r.label, score: r.score / total })).sort((a, b) => b.score - a.score);
@@ -42,7 +48,14 @@ export function rankTypes(score: (prompt: string) => number): TypeGuess {
   })).sort((a, b) => b.score - a.score);
   const [best] = ranked;
   const type = best.score >= TYPE_SURE ? best.label : null;
-  const category = type ? GARMENT_TYPES[type].category : categories[0].score >= CATEGORY_SURE ? categories[0].label : null;
+  const scarfLeads = best.label === "Scarf" && best.score >= SCARF_LEADS;
+  const category = type
+    ? GARMENT_TYPES[type].category
+    : scarfLeads
+      ? "Accessory"
+      : categories[0].score >= CATEGORY_SURE
+        ? categories[0].label
+        : null;
   return { ranked, categories, type, category };
 }
 
